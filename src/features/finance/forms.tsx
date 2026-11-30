@@ -2,22 +2,23 @@
 
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { conflictingPayments, paymentMatches } from "./account-management";
 import { parseNumber, validDate } from "../utilities/model";
 import {
   accountDetails, accountLabel, accountTextLimit, methods, modes, purposes, schedules, links, validateRule, readPeriod,
-  type Account, type Rule, type Payment, type Transfer, type Monthly, type Quote,
+  type Account, type FinanceState, type Method, type Rule, type Payment, type Transfer, type Monthly, type Quote,
 } from "./model";
 
 function options(labels:Record<string,string>) {
   return Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>);
 }
 
-function FormDialog({title,onClose,onSubmit,children}:{title:string;onClose:()=>void;onSubmit:(data:FormData)=>void;children:ReactNode}) {
+function FormDialog({title,onClose,onSubmit,children}:{title:string;onClose:()=>void;onSubmit:(data:FormData)=>void|Promise<void>;children:ReactNode}) {
   const [error,setError] = useState("");
   return <dialog className="dialog utility-dialog" ref={node=>{if (node && !node.open) node.showModal();}} onCancel={onClose} aria-labelledby="finance-dialog-title">
-    <form onSubmit={event=>{
+    <form onSubmit={async event=>{
       event.preventDefault();
-      try { onSubmit(new FormData(event.currentTarget)); }
+      try { setError(""); await onSubmit(new FormData(event.currentTarget)); }
       catch (failure) { setError((failure as Error).message); }
     }}>
       <h2 id="finance-dialog-title">{title}</h2>
@@ -30,24 +31,25 @@ function FormDialog({title,onClose,onSubmit,children}:{title:string;onClose:()=>
 
 const field = (data:FormData,key:string)=>String(data.get(key) ?? "").trim();
 const currency = (data:FormData,key:string)=>parseNumber(field(data,key),"원");
-function paymentFrom(data:FormData,accounts:Account[]):Payment {
+function paymentFrom(data:FormData,accounts:Account[],previous?:Payment,historical=false):Payment {
   const accountId = field(data,"accountId") || null;
   const method = field(data,"method") as Payment["method"];
   const account = accounts.find(item=>item.id===accountId);
-  if (accountId && (!account || (method==="card")!==(account.kind==="card"))) {
+  const unchanged = previous?.accountId===accountId && previous?.method===method;
+  if (accountId && (!account || (account.archived && !unchanged) || (!paymentMatches(account,method) && !(historical && unchanged)))) {
     throw new Error("카드결제는 카드, 직접이체·자동출금은 은행 계좌를 선택해 주세요.");
   }
   return {accountId,method};
 }
 
-function PaymentFields({payment,accounts}:{payment?:Payment;accounts:Account[]}) {
+function PaymentFields({payment,accounts,historical=false}:{payment?:Payment;accounts:Account[];historical?:boolean}) {
   const [method,setMethod] = useState<Payment["method"]>(payment?.method ?? "transfer");
   const [id,setId] = useState(payment?.accountId ?? "");
   return <>
     <label>납부 방식<select name="method" value={method} onChange={event=>{setMethod(event.target.value as Payment["method"]);setId("");}}>{options(methods)}</select></label>
     <label>결제수단<select name="accountId" value={id} onChange={event=>setId(event.target.value)}>
       <option value="">미지정</option>
-      {accounts.filter(account=>(!account.archived || account.id===id) && (method==="card")===(account.kind==="card")).map(account=>
+      {accounts.filter(account=>(!account.archived || account.id===id) && (paymentMatches(account,method) || (historical && account.id===id && payment?.method===method))).map(account=>
         <option value={account.id} key={account.id}>{accountLabel(account)}{account.archived ? " (보관)" : ""}</option>)}
     </select></label>
   </>;
@@ -59,7 +61,7 @@ export function RuleForm({rule,rules,accounts,today,onSave,onClose}:{rule?:Rule;
   return <FormDialog title={rule ? "고정 지출 수정" : "고정 지출 등록"} onClose={onClose} onSubmit={data=>{
     const next:Rule = {
       id:rule?.id ?? crypto.randomUUID(),title:field(data,"title"),purpose:field(data,"purpose") as Rule["purpose"],
-      payment:paymentFrom(data,accounts),quote:{mode,amount:currency(data,"amount"),min:mode==="variable" ? currency(data,"min") : null,max:mode==="variable" ? currency(data,"max") : null},
+      payment:paymentFrom(data,accounts,rule?.payment),quote:{mode,amount:currency(data,"amount"),min:mode==="variable" ? currency(data,"min") : null,max:mode==="variable" ? currency(data,"max") : null},
       timing,day:timing==="unspecified" ? null : Number(field(data,"day")),start:field(data,"start"),end:field(data,"end") || null,
       active:data.has("active"),utility:(field(data,"utility") || null) as Rule["utility"],
     };
@@ -94,13 +96,13 @@ export function MonthlyForm({row,accounts,today,onSave,onClose}:{row:Monthly;acc
     const periodStart = row.quote.mode==="daily" ? field(data,"periodStart") : row.periodStart;
     const periodEnd = row.quote.mode==="daily" ? field(data,"periodEnd") : row.periodEnd;
     if (row.quote.mode==="daily" && !readPeriod(periodStart,periodEnd)) throw new Error("이자 계산 기간을 확인해 주세요. 시작일과 종료일을 포함해 최대 366일입니다.");
-    onSave({...row,periodStart,periodEnd,paidOn,paidAmount,payment:paymentFrom(data,accounts)});
+    onSave({...row,periodStart,periodEnd,paidOn,paidAmount,payment:paymentFrom(data,accounts,row.payment,paid && row.paidOn!==null)});
   }}>
     {row.quote.mode==="daily" && <>
       <label>이자 계산 시작일<input name="periodStart" type="date" defaultValue={row.periodStart} required/></label>
       <label>이자 계산 종료일<input name="periodEnd" type="date" defaultValue={row.periodEnd} required/></label>
     </>}
-    <PaymentFields accounts={accounts} payment={row.payment}/>
+    <PaymentFields accounts={accounts} payment={row.payment} historical={paid && row.paidOn!==null}/>
     <label><input type="checkbox" checked={paid} onChange={event=>setPaid(event.target.checked)}/>납부 완료</label>
     {paid && <>
       <label>실제 납부일<input name="paidOn" type="date" defaultValue={row.paidOn ?? today} required/></label>
@@ -109,16 +111,30 @@ export function MonthlyForm({row,accounts,today,onSave,onClose}:{row:Monthly;acc
   </FormDialog>;
 }
 
-export function AccountForm({account,onSave,onClose}:{account?:Account;onSave:(account:Account)=>void;onClose:()=>void}) {
-  return <FormDialog title={account ? "결제수단 수정" : "결제수단 등록"} onClose={onClose} onSubmit={data=>{
+export function AccountForm({account,finance,onSave,onClose}:{account?:Account;finance:FinanceState;
+  onSave:(account:Account,method:Method)=>Promise<boolean>;onClose:()=>void;
+}) {
+  const [kind,setKind] = useState<Account["kind"]>(account?.kind ?? "bank");
+  const conflicts = account && account.kind!==kind ? conflictingPayments(finance,{...account,kind}) : [];
+  return <FormDialog title={account ? "결제수단 수정" : "결제수단 등록"} onClose={onClose} onSubmit={async data=>{
     const parsed = accountDetails.safeParse({name:field(data,"name"),institution:field(data,"institution"),kind:field(data,"kind")});
     if (!parsed.success) throw new Error("유형과 은행 또는 카드사를 확인해 주세요. 기관명과 별칭은 100자까지 입력할 수 있습니다.");
-    onSave({...account,...parsed.data,id:account?.id ?? crypto.randomUUID()});
+    if (conflicts.length && !data.has("confirmMethod")) throw new Error("연결된 납부 방식 변경을 확인해 주세요.");
+    const method = kind==="card" ? "card" : field(data,"replacementMethod")==="debit" ? "debit" : "transfer";
+    if (!await onSave({...account,...parsed.data,id:account?.id ?? crypto.randomUUID()},method)) {
+      throw new Error("저장하지 못했습니다. 최신 내역을 확인한 뒤 다시 시도해 주세요.");
+    }
   }}>
-    <label>유형<select name="kind" defaultValue={account?.kind} disabled={!!account} required><option value="bank">은행 계좌</option><option value="card">카드</option></select></label>
-    {account && <input type="hidden" name="kind" value={account.kind}/>}
+    <label>유형<select name="kind" value={kind} onChange={event=>setKind(event.target.value as Account["kind"])} required>
+      <option value="bank">은행 계좌</option><option value="card">카드</option>
+    </select></label>
     <label>은행 또는 카드사<input name="institution" defaultValue={account?.institution} maxLength={accountTextLimit} required/></label>
     <label>결제수단 별칭 (선택)<input name="name" defaultValue={account?.name} maxLength={accountTextLimit}/></label>
+    {conflicts.length>0 && <div className="account-change" key={kind}>
+      <p>연결된 고정 지출 설정·미납 내역 {conflicts.length}건의 납부 방식을 함께 변경합니다. 과거 납부 방식은 유지됩니다.</p>
+      {kind==="bank" && <label>변경할 납부 방식<select name="replacementMethod">{options({transfer:methods.transfer,debit:methods.debit})}</select></label>}
+      <label><input type="checkbox" name="confirmMethod" required/>{kind==="card" ? "연결된 납부 방식을 카드결제로 변경합니다." : "연결된 내역을 선택한 납부 방식으로 변경합니다."}</label>
+    </div>}
   </FormDialog>;
 }
 
@@ -126,12 +142,12 @@ export function TransferForm({transfer,today,accounts,onSave,onClose}:{transfer?
   return <FormDialog title={transfer ? "저축·투자 수정" : "저축·투자 등록"} onClose={onClose} onSubmit={data=>{
     const title = field(data,"title"), date = field(data,"date"), amount = currency(data,"amount");
     if (!title || !validDate(date) || amount===null || amount<=0) throw new Error("이름, 날짜, 0원보다 큰 금액을 입력해 주세요.");
-    onSave({id:transfer?.id ?? crypto.randomUUID(),title,date,amount,purpose:field(data,"purpose") as Transfer["purpose"],payment:paymentFrom(data,accounts)});
+    onSave({id:transfer?.id ?? crypto.randomUUID(),title,date,amount,purpose:field(data,"purpose") as Transfer["purpose"],payment:paymentFrom(data,accounts,transfer?.payment,!!transfer)});
   }}>
     <label>이름<input name="title" defaultValue={transfer?.title} maxLength={100} required/></label>
     <label>용도<select name="purpose" defaultValue={transfer?.purpose}>{options({savings:purposes.savings,investment:purposes.investment})}</select></label>
     <label>거래일<input type="date" name="date" defaultValue={transfer?.date ?? today} required/></label>
     <label>금액 (원)<input name="amount" inputMode="decimal" defaultValue={transfer?.amount} required/></label>
-    <PaymentFields accounts={accounts} payment={transfer?.payment}/>
+    <PaymentFields accounts={accounts} payment={transfer?.payment} historical={!!transfer}/>
   </FormDialog>;
 }

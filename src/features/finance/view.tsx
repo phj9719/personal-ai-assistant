@@ -6,6 +6,7 @@ import { RecordsView } from "@/components/records-view";
 import type { Records } from "../modules";
 import { validMonth, type UtilityState } from "../utilities/model";
 import { monthlyDeletionBlock, monthlyDeletionTargets, monthlyKey, type MonthlyDeletion } from "./monthly-deletion";
+import { accountUsage, changeAccount } from "./account-management";
 import { AccountForm, MonthlyForm, RuleForm, TransferForm } from "./forms";
 import {
   accountLabel, accountSuggestions, createMonth, estimateTotals, expected, financeStatistics, invoice, links,
@@ -124,6 +125,8 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
   const [editing,setEditing] = useState<Editor|null>(null);
   const [removing,setRemoving] = useState<Removal|null>(null);
   const [removingMonthly,setRemovingMonthly] = useState<MonthlyDeletion|null>(null);
+  const removedAccount = removing?.kind==="account" ? state.accounts.find(row=>row.id===removing.id) : undefined;
+  const usage = removedAccount ? accountUsage(state,subscriptions,removedAccount.id) : undefined;
   const [status,setStatus] = useState("");
   const rows = state.monthly.filter(row=>row.month===month);
   const bulkTarget:MonthlyDeletion = {mode:"unpaid",month};
@@ -169,7 +172,11 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
           <section className="panel">
             <div className="finance-heading"><h2>월별 예정·납부 내역</h2><div className="row-actions">
               <Button disabled={!validMonth(month)} onClick={async ()=>{
-                const monthly = createMonth(state.rules.filter(rule=>!subscriptions.services.some(row=>row.ruleId===rule.id)),state.monthly,month);
+                const archived = new Set(state.accounts.filter(account=>account.archived).map(account=>account.id));
+                const rules = state.rules.filter(rule=>!subscriptions.services.some(row=>row.ruleId===rule.id)).map(rule=>
+                  rule.payment.accountId && archived.has(rule.payment.accountId)
+                    ? {...rule,payment:{...rule.payment,accountId:null}} : rule);
+                const monthly = createMonth(rules,state.monthly,month);
                 const added = monthly.length-state.monthly.length;
                 if (added && !await save({...state,monthly})) return;
                 setStatus(added ? added+"건의 예정 내역을 생성했습니다." : "새로 생성할 예정 내역이 없습니다.");
@@ -210,7 +217,7 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
             return <li key={account.id}>
               <div><strong>{label}</strong><p>{account.kind==="card" ? "카드" : "은행 계좌"}</p></div>
               <div className="row-actions"><Button variant="outline" aria-label={label+" 수정"} onClick={()=>setEditing({kind:"account",account})}>수정</Button>
-                <Button variant="ghost" aria-label={label+" 보관"} onClick={()=>setRemoving({kind:"account",id:account.id})}>보관</Button></div>
+                <Button variant="ghost" aria-label={label+" 삭제"} onClick={()=>setRemoving({kind:"account",id:account.id})}>삭제</Button></div>
             </li>;
           })}</ul>
         </section>}
@@ -221,8 +228,10 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
     {editing?.kind==="rule" && <RuleForm rule={editing.rule} rules={state.rules} accounts={state.accounts} today={today} onClose={close} onSave={async rule=>{
       if (await save({...state,rules:replace(state.rules,rule)})) close();
     }}/>}
-    {editing?.kind==="account" && <AccountForm account={editing.account} onClose={close} onSave={async account=>{
-      if (await save({...state,accounts:replace(state.accounts,account)})) close();
+    {editing?.kind==="account" && <AccountForm account={editing.account} finance={state} onClose={close} onSave={async (account,method)=>{
+      const saved = await save(changeAccount(state,account,method));
+      if (saved) {close();setStatus("결제수단을 저장했습니다.");}
+      return saved;
     }}/>}
     {editing?.kind==="transfer" && <TransferForm transfer={editing.transfer} today={today} accounts={state.accounts} onClose={close} onSave={async transfer=>{
       if (await save({...state,transfers:replace(state.transfers,transfer)})) {setMonth(transfer.date.slice(0,7));close();}
@@ -258,15 +267,26 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
       </form>
     </dialog>}
     {removing && <dialog ref={node=>{if (node && !node.open) node.showModal();}} onCancel={()=>setRemoving(null)} className="dialog" aria-labelledby="finance-remove-title">
-      <h2 id="finance-remove-title">{removing.kind==="account" ? "결제수단 보관" : "내역 삭제"}</h2>
-      <p>{removing.kind==="transfer" ? "선택한 이체 내역을 삭제할까요?" : "이미 생성된 월별 내역과 납부 기록은 보존됩니다."}</p>
-      <div className="row-actions"><Button variant="outline" onClick={()=>setRemoving(null)}>취소</Button><Button onClick={async ()=>{
+      <h2 id="finance-remove-title">{removing.kind==="account" ? "결제수단 삭제" : "내역 삭제"}</h2>
+      {removedAccount && usage ? <>
+        <p>{accountLabel(removedAccount)}</p>
+        {usage.live.length ? <>
+          <p>아래 연결을 해제하거나 다른 결제수단으로 변경한 뒤 삭제할 수 있습니다.</p>
+          <ul className="account-references">{usage.live.map((label,index)=><li key={index}>{label}</li>)}</ul>
+        </> : usage.history ? <p>이력 {usage.history}건을 보존하기 위해 결제수단을 보관할까요? 신규 선택 목록에서 제외됩니다.</p>
+          : <p>연결된 내역이 없습니다. 결제수단을 삭제할까요?</p>}
+      </> : <p>{removing.kind==="transfer" ? "선택한 이체 내역을 삭제할까요?" : removing.kind==="rule" ? "이미 생성된 월별 내역과 납부 기록은 보존됩니다." : "삭제할 결제수단이 없습니다."}</p>}
+      <div className="row-actions"><Button variant="outline" onClick={()=>setRemoving(null)}>{usage?.live.length ? "닫기" : "취소"}</Button>
+      {(removing.kind!=="account" || (usage && !usage.live.length)) && <Button onClick={async ()=>{
         const next = removing.kind==="rule"
           ? {...state,rules:state.rules.map(item=>item.id===removing.id ? {...item,active:false,archived:true} : item)}
-          : removing.kind==="account" ? {...state,accounts:state.accounts.map(item=>item.id===removing.id ? {...item,archived:true} : item)}
+          : removing.kind==="account" ? {...state,accounts:usage?.history
+            ? state.accounts.map(item=>item.id===removing.id ? {...item,archived:true} : item)
+            : state.accounts.filter(item=>item.id!==removing.id)}
           : {...state,transfers:state.transfers.filter(item=>item.id!==removing.id)};
-        if (await save(next)) setRemoving(null);
-      }}>{removing.kind==="account" ? "보관" : "삭제"}</Button></div>
+        if (await save(next) && removing.kind==="account") setStatus(usage?.history ? "결제수단을 보관했습니다." : "결제수단을 삭제했습니다.");
+        setRemoving(null);
+      }}>{usage?.history ? "보관" : "삭제"}</Button>}</div>
     </dialog>}
   </>;
 }

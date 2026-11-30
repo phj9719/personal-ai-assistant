@@ -5,6 +5,7 @@ import {settlementsSchema} from "./settlement-validation.ts";
 import {z} from "zod";
 import {modules} from "../features/modules.ts";
 import {billKey, validateBill, validDate, validMonth} from "../features/utilities/model.ts";
+import {paymentMatches} from "../features/finance/account-management.ts";
 import {monthlyDeletion,monthlyKey} from "../features/finance/monthly-deletion.ts";
 import {accountDetails, readPeriod, validateRule} from "../features/finance/model.ts";
 import {domains, type Domain, type WorkspaceData} from "../features/workspace/data.ts";
@@ -49,17 +50,17 @@ const finance = z.strictObject({
   if (!unique(accounts,row=>row.id) || !unique(rules,row=>row.id) || !unique(transfers,row=>row.id)
     || !unique(monthly,monthlyKey) || !unique(monthly.filter(row=>row.utility),row=>row.month+":"+row.utility)) return false;
   const byAccount = new Map(accounts.map(row=>[row.id,row]));
-  const validPayment = ({accountId,method}:z.infer<typeof payment>)=> {
+  const validPayment = ({accountId,method}:z.infer<typeof payment>,historical:boolean)=> {
     if (!accountId) return true;
     const linked = byAccount.get(accountId);
-    return !!linked && (linked.kind==="card")===(method==="card");
+    return !!linked && (historical || paymentMatches(linked,method));
   };
   const rulesById = new Set(rules.map(row=>row.id));
-  return rules.every(row=>!validateRule(row,rules) && (row.timing==="unspecified")===(row.day===null) && validPayment(row.payment))
-    && monthly.every(row=>rulesById.has(row.ruleId) && validPayment(row.payment) && (row.paidOn===null)===(row.paidAmount===null)
+  return rules.every(row=>!validateRule(row,rules) && (row.timing==="unspecified")===(row.day===null) && validPayment(row.payment,!!row.archived))
+    && monthly.every(row=>rulesById.has(row.ruleId) && validPayment(row.payment,row.paidOn!==null) && (row.paidOn===null)===(row.paidAmount===null)
       && (row.timing==="unspecified")===(row.due===null) && (!row.due || row.due.startsWith(row.month))
       && (!row.utility || row.purpose==="consumption") && readPeriod(row.periodStart,row.periodEnd))
-    && transfers.every(row=>validPayment(row.payment));
+    && transfers.every(row=>validPayment(row.payment,true));
 });
 
 const residence = z.strictObject({start:date.nullable(),end:date.nullable()})

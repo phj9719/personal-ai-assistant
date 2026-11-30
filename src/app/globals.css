@@ -175,6 +175,8 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 .finance-heading h2 {margin:0}
 .finance-fields,.finance-breakdown {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .finance-fields label,.finance-fields input,.finance-fields select {min-width:0}
+.account-change {display:grid;grid-column:1/-1;gap:8px}
+.account-references {list-style:disc;margin:8px 0;padding-inline-start:20px;overflow-wrap:anywhere}
 .finance-stat-note {margin-bottom:16px}
 .finance-rows li {flex-wrap:wrap}
 .finance-rows li .row-actions {max-width:100%}

@@ -62,6 +62,9 @@ export function SubscriptionsView({data,save,finance,ledger,settlements,baseball
   const nameOf=(id:string)=>data.services.find(row=>row.id===id)?.title ?? "구독";
   const accountOf=(id:string|null)=>accountLabel(finance.accounts.find(row=>row.id===id));
   const accountOptions=(ids:(string|null)[]=[])=>finance.accounts.filter(row=>!row.archived || ids.includes(row.id)).map(row=><option value={row.id} key={row.id}>{accountLabel(row)}</option>);
+  const paymentDraft=(service:Subscription,due:string)=>newPayment({
+    ...service,accountId:finance.accounts.some(account=>account.id===service.accountId && !account.archived) ? service.accountId : null,
+  },due,uuid());
   const saveChecked=async(next:Subscriptions)=>{
     const parsed=subscriptionsSchema.safeParse(next);
     if (!parsed.success) return "필수 항목, 날짜·금액 또는 동일 구독의 중복 결제일을 확인해 주세요.";
@@ -123,7 +126,7 @@ export function SubscriptionsView({data,save,finance,ledger,settlements,baseball
           {row.website && <a className="baseball-link" href={row.website} target="_blank" rel="noreferrer">홈페이지</a>}{" "}
           {row.manage && <a className="baseball-link" href={row.manage} target="_blank" rel="noreferrer">구독 관리·해지</a>}</div>
         <div className="row-actions"><Button variant="outline" onClick={()=>editService(row)} aria-label={row.title+" 수정"}>수정</Button>
-          <Button variant="outline" onClick={()=>setPay(newPayment(row,today,uuid()))}>직접 결제 기록</Button></div>
+          <Button variant="outline" onClick={()=>setPay(paymentDraft(row,today))}>직접 결제 기록</Button></div>
       </li>)}</ul>
     </section>}
     {tab===2 && <section className="panel"><h2>결제 예정 내역</h2>
@@ -131,7 +134,7 @@ export function SubscriptionsView({data,save,finance,ledger,settlements,baseball
       {!due.length && <p className="empty">이 달의 예정 결제가 없습니다.</p>}
       <ul className="rows finance-rows">{due.map(row=><li key={row.id}>
         <div><strong>{row.due} · {row.service.title}</strong><p>{row.payment ? payStates[row.payment.state] : "결제 예정"} · {native(row.payment?.expected ?? row.service.amount,row.payment?.currency ?? row.service.currency)} · {wonText(row.amount)}</p></div>
-        <Button variant="outline" onClick={()=>setPay(row.payment ?? newPayment(row.service,row.due,uuid()))}>{row.payment ? "이력 열기" : "결제 기록"}</Button>
+        <Button variant="outline" onClick={()=>setPay(row.payment ?? paymentDraft(row.service,row.due))}>{row.payment ? "이력 열기" : "결제 기록"}</Button>
       </li>)}</ul>
     </section>}
     {tab===3 && <>

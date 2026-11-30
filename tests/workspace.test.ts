@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sampleRecords } from "../src/features/modules.ts";
 import { accountDetails, accountLabel, accountSuggestions, accountTextLimit, initialFinance, createMonth } from "../src/features/finance/model.ts";
+import { accountLifecycleError, accountUsage, changeAccount, conflictingPayments } from "../src/features/finance/account-management.ts";
+import { initialSubscriptions, type Subscription, type Payment } from "../src/features/subscriptions/model.ts";
 import { sampleUtilities } from "../src/features/utilities/model.ts";
 import { parseDocument, importRequest, writeRequest } from "../src/services/workspace-validation.ts";
 import { isSameOrigin } from "../src/services/workspace-access.ts";
@@ -71,6 +73,49 @@ test("accepts optional payment aliases without losing links and uses a shared di
   assert.deepEqual(accountSuggestions([
     {...old,name:""},{...old,id:"duplicate-label",name:old.institution},{...old,id:"archived",archived:true},
   ]),["가상 은행"]);
+});
+
+test("changes account types and keeps historic payment methods and account IDs",()=>{
+  const finance = initialFinance(today);
+  const [account] = finance.accounts;
+  const month = today.slice(0,7);
+  const [row] = createMonth(finance.rules,[],month);
+  const paid = {...row,month:"2026-12",due:"2026-12-20",paidOn:"2026-12-20",paidAmount:1000};
+  const old = {...finance,monthly:[row,paid]};
+  const card = {...account,kind:"card" as const};
+  assert.equal(conflictingPayments(old,card).length,2);
+  assert.equal(parseDocument("finance",{...old,accounts:[card]}).success,false);
+  const changed = changeAccount(old,card,"card");
+  assert.equal(changed.accounts[0].id,account.id);
+  assert.equal(changed.rules[0].payment.method,"card");
+  assert.equal(changed.monthly[0].payment.method,"card");
+  assert.deepEqual(changed.monthly[1],paid);
+  assert.ok(parseDocument("finance",changed).success);
+  const bank = changeAccount(changed,account,"transfer");
+  assert.equal(bank.rules[0].payment.method,"transfer");
+  assert.deepEqual(bank.monthly[1],paid);
+});
+
+test("deletes unused accounts, requires detachment for active references and preserves history",()=>{
+  const finance = initialFinance(today);
+  const [account] = finance.accounts;
+  const subscriptions = {...initialSubscriptions,
+    services:[{id:"service",title:"가상 구독",status:"active",accountId:account.id} as Subscription]};
+  const noRules = {...finance,rules:[]};
+  const removed = {...noRules,accounts:[]};
+  const archived = {...noRules,accounts:[{...account,archived:true}]};
+  assert.equal(accountLifecycleError(noRules,removed,initialSubscriptions,initialSubscriptions),"");
+  assert.deepEqual(accountUsage(finance,subscriptions,account.id),{
+    live:["고정 지출 설정 · 예시 인터넷 요금","구독 서비스 · 가상 구독"],history:0,
+  });
+  assert.match(accountLifecycleError(finance,removed,subscriptions,initialSubscriptions),/삭제할 수 없습니다/);
+  assert.match(accountLifecycleError(noRules,archived,subscriptions,subscriptions),/해제하거나 바꾼 뒤/);
+
+  const history = {...subscriptions,services:[{...subscriptions.services[0],accountId:null}],
+    payments:[{id:"payment",serviceId:"service",state:"paid",accountId:account.id} as Payment]};
+  assert.deepEqual(accountUsage(noRules,history,account.id),{live:[],history:1});
+  assert.equal(accountLifecycleError(noRules,archived,history,history),"");
+  assert.match(accountLifecycleError(archived,archived,history,subscriptions),/새 내역/);
 });
 
 test("requires explicit import confirmation and rejects a client-supplied owner",()=>{

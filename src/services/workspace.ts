@@ -1,3 +1,4 @@
+import {accountLifecycleError} from "../features/finance/account-management";
 import {validateMonthlyDeletion,type MonthlyDeletion} from "../features/finance/monthly-deletion";
 import {needsResidenceConfirmation,type UtilityState} from "../features/utilities/model";
 import {subscriptionHistoryError,subscriptionLinks} from "../features/subscriptions/links";
@@ -40,7 +41,7 @@ async function persist(userId:string,body:unknown) {
       entries.push([domain,parsed.data]);
     }
     if (!entries.length) return {status:400,error:"가져올 데이터가 없습니다."} as const;
-    const documents = await importDocuments(userId,entries,workspaceGuard(importing.data.confirmedOutsideResidence));
+    const documents = await importDocuments(userId,entries,workspaceGuard(importing.data.confirmedOutsideResidence,undefined,true));
     return documents ? {status:200,documents} as const :
       {status:409,error:"대상 영역에 데이터가 있거나 이전에 가져오기를 완료했습니다. 기존 데이터는 유지됩니다."} as const;
   }
@@ -57,17 +58,17 @@ async function persist(userId:string,body:unknown) {
     {status:409,error:"다른 탭에서 데이터가 변경되었습니다. 최신 데이터를 불러왔으니 확인 후 다시 시도해 주세요."} as const;
 }
 
-function workspaceGuard(confirmedOutsideResidence?:true,monthlyDeletion?:MonthlyDeletion) {
+function workspaceGuard(confirmedOutsideResidence?:true,monthlyDeletion?:MonthlyDeletion,importing=false) {
   return (current:Documents,changes:[Domain,unknown][])=>{
     const utility = changes.find(([domain])=>domain==="utilities")?.[1] as UtilityState|undefined;
     if (utility && !confirmedOutsideResidence && needsResidenceConfirmation(current.utilities?.value as UtilityState|undefined,utility)) {
       return "거주 기간과 겹치지 않는 청구가 있습니다. 실제 관리비로 저장하려면 확인해 주세요.";
     }
-    return guardWorkspace(current,changes,monthlyDeletion);
+    return guardWorkspace(current,changes,monthlyDeletion,importing);
   };
 }
 
-function guardWorkspace(current:Documents,changes:[Domain,unknown][],monthlyDeletion?:MonthlyDeletion) {
+function guardWorkspace(current:Documents,changes:[Domain,unknown][],monthlyDeletion:MonthlyDeletion|undefined,importing:boolean) {
   const issue=settlementGuard(current,changes) || baseballGuard(current,changes);
   if (issue) return issue;
   const updates=new Map(changes);
@@ -78,5 +79,10 @@ function guardWorkspace(current:Documents,changes:[Domain,unknown][],monthlyDele
     if (removalIssue) return removalIssue;
   }
   const previous=(current.subscriptions?.value ?? emptyData.subscriptions) as WorkspaceData["subscriptions"];
+  if (!importing && (updates.has("finance") || updates.has("subscriptions"))) {
+    const finance = (current.finance?.value ?? emptyData.finance) as WorkspaceData["finance"];
+    const lifecycleIssue = accountLifecycleError(finance,get("finance"),previous,get("subscriptions"));
+    if (lifecycleIssue) return lifecycleIssue;
+  }
   return subscriptionHistoryError(previous,get("subscriptions")) || subscriptionLinks(get("subscriptions"),get("records").finance,get("finance"),get("settlements"),get("baseball"));
 }
