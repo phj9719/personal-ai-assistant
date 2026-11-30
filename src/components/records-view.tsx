@@ -3,13 +3,10 @@
 import Link from "next/link";
 import type { BaseballEvent } from "@/features/baseball/model";
 import { useState } from "react";
-import FullCalendar from "@fullcalendar/react";
+import { KoreanCalendar } from "@/features/calendar/korean-calendar";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import koLocale from "@fullcalendar/react/locales/ko";
 import classicTheme from "@fullcalendar/react/themes/classic";
-import "@fullcalendar/react/skeleton.css";
-import "@fullcalendar/react/themes/classic/theme.css";
-import "@fullcalendar/react/themes/classic/palette.css";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { modules, summarize, type Entry, type ModuleKey, type Records } from "@/features/modules";
@@ -46,7 +43,7 @@ function TransactionsChart({ rows, groups }: {rows:Entry[];groups:readonly strin
   </ResponsiveContainer></section>;
 }
 
-export function RecordsView({module,records,today,theme,consumption,onChange,linked,baseballEvents=[],linkedEvents=[]}:{linkedEvents?:{id:string;title:string;date:string;url:string;color:string}[];baseballEvents?:BaseballEvent[];linked?:Set<string>;module:ModuleKey;records:Records;today:string;theme:"light"|"dark";consumption?:number;onChange:(records:Records)=>Promise<boolean>}) {
+export function RecordsView({module,records,today,theme,showHolidays=true,consumption,onChange,linked,baseballEvents=[],linkedEvents=[]}:{linkedEvents?:{id:string;title:string;date:string;url:string;color:string}[];baseballEvents?:BaseballEvent[];linked?:Set<string>;module:ModuleKey;records:Records;today:string;theme:"light"|"dark";showHolidays?:boolean;consumption?:number;onChange:(records:Records)=>Promise<boolean>}) {
   const config = modules[module];
   const [query,setQuery] = useState("");
   const [group,setGroup] = useState("");
@@ -73,7 +70,8 @@ export function RecordsView({module,records,today,theme,consumption,onChange,lin
           {monthly && <input type="month" aria-label="조회 월" value={month} onChange={event=>setMonth(event.target.value)}/>}
         </div>
         {module === "schedule" && <div className="schedule-calendar">
-          <FullCalendar
+          <KoreanCalendar
+            showHolidays={showHolidays}
             plugins={[dayGridPlugin, classicTheme]}
             initialView="dayGridMonth"
             initialDate={today}
@@ -83,7 +81,6 @@ export function RecordsView({module,records,today,theme,consumption,onChange,lin
             headerToolbar={{start:"title",center:"",end:"today prev,next"}}
             toolbarClass="calendar-toolbar"
             dayMaxEvents={2}
-            timeZone="UTC"
             events={[...rows.map(row=>({id:row.id,title:row.title,date:row.date})),...baseballEvents.map(event=>({
               ...event,url:"/baseball?game="+encodeURIComponent(event.gameId),backgroundColor:event.color,borderColor:event.color,textColor:"#fff",
             })),...linkedEvents.map(event=>({...event,start:event.date,backgroundColor:event.color,borderColor:event.color,textColor:"#fff",allDay:true}))]}

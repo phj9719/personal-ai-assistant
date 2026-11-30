@@ -37,8 +37,8 @@ function TicketDetails({ticket,settlements,onEdit,onDelete}:{ticket:Ticket;settl
   </div><div className="row-actions"><Button variant="outline" onClick={onEdit}>예매 수정</Button><Button variant="ghost" onClick={onDelete}>예매 삭제</Button></div></li>;
 }
 
-export function BaseballView({data,save,ledger,settlements,accounts,initialNow,theme,initialSelected}:{
-  data:Baseball;save:Save<Baseball>;ledger:Entry[];settlements:Settlements;accounts:string[];initialNow:string;theme:"light"|"dark";initialSelected?:string;
+export function BaseballView({data,save,ledger,settlements,accounts,initialNow,theme,showHolidays,initialSelected}:{
+  data:Baseball;save:Save<Baseball>;ledger:Entry[];settlements:Settlements;accounts:string[];initialNow:string;theme:"light"|"dark";showHolidays:boolean;initialSelected?:string;
 }) {
   const now=useSeoulNow(initialNow);
   const today=now.slice(0,10);
@@ -112,7 +112,7 @@ export function BaseballView({data,save,ledger,settlements,accounts,initialNow,t
       </>}
     </section>}
     {tab===0 && <BaseballHighlights data={data} now={now} onOpen={select}/>}
-    {tab===1 && <><BaseballCalendar key={year} data={scope} theme={theme} today={year && year!==today.slice(0,4) ? filtered[0]?.date ?? today : today} onOpen={select}/>
+    {tab===1 && <><BaseballCalendar key={year} data={scope} theme={theme} showHolidays={showHolidays} today={year && year!==today.slice(0,4) ? filtered[0]?.date ?? today : today} onOpen={select}/>
       <section className="panel"><h2>경기 일정</h2>{gameCards(filtered)}</section></>}
     {tab===2 && <>
       <BaseballHighlights data={scope} now={now} onOpen={select}/>

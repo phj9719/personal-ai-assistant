@@ -1,7 +1,7 @@
 "use client";
 
 import {useState} from "react";
-import FullCalendar from "@fullcalendar/react";
+import { KoreanCalendar } from "../calendar/korean-calendar";
 import dayGrid from "@fullcalendar/react/daygrid";
 import interaction from "@fullcalendar/react/interaction";
 import ko from "@fullcalendar/react/locales/ko";
@@ -42,7 +42,7 @@ function purchaseFrom(raw:Record<string,string>,groupId:string,today:string):Pur
 const todayActivity=(today:string)=>activityFrom({"날짜":today},today);
 type Mode={kind:"activity";row:Activity}|{kind:"group";row:Group}|{kind:"purchase";row:Purchase}|{kind:"categories"};
 
-export function LifeView({data,save,records,baseball,today,theme,initialDay}:{initialDay?:string;data:Life;save:Save<Life>;records:Records;baseball:Baseball;today:string;theme:"light"|"dark"}) {
+export function LifeView({data,save,records,baseball,today,theme,showHolidays,initialDay}:{initialDay?:string;data:Life;save:Save<Life>;records:Records;baseball:Baseball;today:string;theme:"light"|"dark";showHolidays:boolean}) {
   const [tab,setTab]=useState(initialDay ? 2 : 0),[editing,setEdit]=useState<Mode|null>(null),[query,setQuery]=useState(""),[category,setCategory]=useState("");
   const [from,setFrom]=useState(""),[to,setTo]=useState(""),[groupId,setGroup]=useState(""),[day,setDay]=useState(initialDay ?? today);
   const [source,setSource]=useState(""),[importKind,setImport]=useState("activity"),[message,setMessage]=useState("");
@@ -101,7 +101,7 @@ export function LifeView({data,save,records,baseball,today,theme,initialDay}:{in
     </>}
     {tab===1 && <>{filters}<section className="panel"><h2>일상 타임라인</h2>{activityRows(filtered)}</section></>}
     {tab===2 && <><section className="panel schedule-calendar"><h2>일상 캘린더</h2>
-      <FullCalendar plugins={[dayGrid,interaction,classic]} initialView="dayGridMonth" initialDate={initialDay ?? today} locale={ko} colorScheme={theme}
+      <KoreanCalendar showHolidays={showHolidays} plugins={[dayGrid,interaction,classic]} initialView="dayGridMonth" initialDate={initialDay ?? today} locale={ko} colorScheme={theme}
         height="auto" dayMaxEvents={2} dateClick={event=>{setDay(event.dateStr);setEdit({kind:"activity",row:todayActivity(event.dateStr)});}}
         eventClick={event=>setDay(event.event.startStr.slice(0,10))}
         events={all.map(row=>({id:row.id,title:row.title,start:row.date,backgroundColor:lifeColor(row.source),textColor:"#fff"}))}/>

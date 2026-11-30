@@ -240,3 +240,15 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
   .utility-metric-table {font-size:.75rem}
   .utility-metric-table th,.utility-metric-table td {padding-inline:2px}
 }
+
+.kr-calendar {--kr-holiday:#a51f32;--kr-saturday:#1c52a3;--kr-holiday-bg:#fff0f1;min-width:0}
+[data-theme=dark] .kr-calendar {--kr-holiday:#ff9aac;--kr-saturday:#a2c7ff;--kr-holiday-bg:#492635}
+.kr-calendar .kr-calendar-sunday,.kr-calendar .kr-calendar-holiday {color:var(--kr-holiday)}
+.kr-calendar .kr-calendar-saturday {color:var(--kr-saturday)}
+.kr-calendar-holiday-name {
+  display:block;max-width:100%;margin-block:2px;padding:1px 2px;border-radius:3px;
+  background:var(--kr-holiday-bg);color:var(--kr-holiday);font-size:.72em;
+  white-space:normal;overflow-wrap:anywhere;text-align:start;line-height:1.25;
+}
+.kr-calendar .kr-calendar-holiday {min-width:0;max-width:100%}
+.kr-calendar .kr-calendar-list-holiday {color:var(--kr-holiday);background:var(--kr-holiday-bg)}

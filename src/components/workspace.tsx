@@ -34,6 +34,7 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
   const [settlements, saveSettlements] = useWorkspaceData("settlements",[]);
   const [life,saveLife] = useWorkspaceData("life",initialLife);
   const [subscriptions,saveSubscriptions] = useWorkspaceData("subscriptions",initialSubscriptions);
+  const [calendar,saveCalendar] = useWorkspaceData("calendar",{showHolidays:true});
   const [theme, setTheme] = useWorkspaceData("theme","light");
   const [linkError,setLinkError] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -63,7 +64,7 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
       <main className={screen === "assistant" || screen === "settings" ? "page" : "page page-wide"}>
         {linkError && <p role="alert" className="utility-status">{linkError}</p>}
         {screen === "assistant" ? <Chat/> :
-          screen === "settings" ? <><Settings theme={theme} setTheme={setTheme} logout={logout}/>
+          screen === "settings" ? <><Settings theme={theme} setTheme={setTheme} logout={logout} showHolidays={calendar.showHolidays} setShowHolidays={showHolidays=>saveCalendar({showHolidays})}/>
             <TeamSetting team={baseball.team} save={team=>saveBaseball({...baseball,team})}/></> :
           screen === "dashboard" ? <>
             <Summary demo={demo} receivables={receivableStats(settlements,today.slice(0,7),today)} records={records}
@@ -73,15 +74,15 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
             <section><h2>야구 일정</h2><BaseballHighlights data={baseball} now={initialNow}/></section>
           </> :
           screen === "utilities" ? <UtilitiesView state={utilities} save={saveUtilities} today={today} legacy={records.utilities}/> :
-          screen === "life" ? <LifeView key={initialLifeDay} initialDay={initialLifeDay} data={life} save={saveLife} records={records} baseball={baseball} today={today} theme={theme}/> :
+          screen === "life" ? <LifeView key={initialLifeDay} initialDay={initialLifeDay} data={life} save={saveLife} records={records} baseball={baseball} today={today} theme={theme} showHolidays={calendar.showHolidays}/> :
           screen === "baseball" ? <BaseballView key={initialGame} data={baseball} save={async next=>guard(subscriptionLinks(subscriptions,records.finance,finance,settlements,next)) && await saveBaseball(next)} ledger={records.finance} settlements={settlements}
-            accounts={accountSuggestions(finance.accounts)} initialNow={initialNow} theme={theme} initialSelected={initialGame}/> :
+            accounts={accountSuggestions(finance.accounts)} initialNow={initialNow} theme={theme} showHolidays={calendar.showHolidays} initialSelected={initialGame}/> :
           screen === "finance" ? <FinanceView key={initialFinanceTab} initialTab={initialFinanceTab} subscriptions={subscriptions} saveSubscriptions={saveSubscriptions} baseball={baseball} settlements={settlements} saveSettlements={async next=>{
             return guard(baseballLinks(baseball,records.finance,next) || subscriptionLinks(subscriptions,records.finance,finance,next,baseball)) && await saveSettlements(next);
           }} state={finance} save={async (next,deletion)=>guard(subscriptionLinks(subscriptions,records.finance,next,settlements,baseball)) && await saveFinance(next,deletion)}
             records={records} updateRecords={async next=>guard(subscriptionLinks(subscriptions,next.finance,finance,settlements,baseball)) && await save(next)} utilities={utilities} today={today} theme={theme}/> :
           <>
-            <RecordsView key={screen} module={screen} records={records} today={today} theme={theme} consumption={consumption} onChange={save}
+            <RecordsView key={screen} module={screen} records={records} today={today} theme={theme} showHolidays={calendar.showHolidays} consumption={consumption} onChange={save}
               baseballEvents={screen==="schedule" ? calendarEvents(baseball,true) : undefined}
               linkedEvents={screen==="schedule" ? [
                 ...events.map(row=>({...row,url:"/finance?tab=subscriptions",color:"#7d4694"})),
@@ -98,12 +99,13 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
   </div>;
 }
 
-function Settings({theme,setTheme,logout}:{theme:"light"|"dark";setTheme:Save<"light"|"dark">;logout:React.ReactNode}) {
+function Settings({theme,setTheme,logout,showHolidays,setShowHolidays}:{showHolidays:boolean;setShowHolidays:Save<boolean>;theme:"light"|"dark";setTheme:Save<"light"|"dark">;logout:React.ReactNode}) {
   const [memories, save] = useWorkspaceData("memories", []);
   return <>
     <h1>설정</h1>
     <section className="panel settings">
       <label>화면 테마<select value={theme} onChange={event=>setTheme(event.target.value === "dark" ? "dark" : "light")}><option value="light">라이트</option><option value="dark">다크</option></select></label>
+      <label><input type="checkbox" checked={showHolidays} onChange={event=>void setShowHolidays(event.target.checked)}/>대한민국 공휴일 표시</label>
       <p>시간대 · Asia/Seoul</p>
       <p>AI Provider와 모델은 서버 환경 변수에서 설정합니다.</p>
       {logout}

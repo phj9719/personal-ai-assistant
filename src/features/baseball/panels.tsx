@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {useEffect,useRef,useState,type ComponentRef} from "react";
-import FullCalendar from "@fullcalendar/react";
+import { KoreanCalendar } from "../calendar/korean-calendar";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
 import listPlugin from "@fullcalendar/react/list";
@@ -23,9 +23,9 @@ export function useSeoulNow(initial:string) {
   return now;
 }
 
-export function BaseballCalendar({data,theme,today,onOpen}:{data:Baseball;theme:"light"|"dark";today:string;onOpen:(id:string)=>void}) {
+export function BaseballCalendar({data,theme,today,onOpen,showHolidays}:{data:Baseball;theme:"light"|"dark";showHolidays:boolean;today:string;onOpen:(id:string)=>void}) {
   const [view,setView] = useState("dayGridMonth");
-  const calendar = useRef<ComponentRef<typeof FullCalendar>>(null);
+  const calendar = useRef<ComponentRef<typeof KoreanCalendar>>(null);
   return <section className="panel schedule-calendar">
     <div className="finance-heading"><h2>야구 캘린더</h2>
       <label>달력 보기<select aria-label="달력 보기" value={view} onChange={event=>{
@@ -34,8 +34,8 @@ export function BaseballCalendar({data,theme,today,onOpen}:{data:Baseball;theme:
       }}><option value="dayGridMonth">월간</option><option value="timeGridWeek">주간</option><option value="listWeek">목록</option></select></label>
     </div>
     <p className="muted">서울 시간 · 경기와 선예매·일반 예매를 색상과 상태로 구분합니다.</p>
-    <FullCalendar ref={calendar} plugins={[dayGridPlugin,timeGridPlugin,listPlugin,classicTheme]} initialView="dayGridMonth"
-      initialDate={today} locale={koLocale} colorScheme={theme} timeZone="UTC" height="auto" dayMaxEvents={2}
+    <KoreanCalendar ref={calendar} showHolidays={showHolidays} plugins={[dayGridPlugin,timeGridPlugin,listPlugin,classicTheme]} initialView="dayGridMonth"
+      initialDate={today} locale={koLocale} colorScheme={theme} height="auto" dayMaxEvents={2}
       headerToolbar={{start:"title",center:"",end:"today prev,next"}} toolbarClass="calendar-toolbar"
       events={calendarEvents(data).map(event=>({...event,backgroundColor:event.color,borderColor:event.color,textColor:"#fff"}))}
       eventClick={event=>onOpen(String(event.event.extendedProps.gameId))}/>

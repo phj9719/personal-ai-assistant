@@ -94,7 +94,7 @@ const chat = z.array(z.strictObject({
 
 const schemas = {
   records,utilities,finance,life:lifeSchema,subscriptions:subscriptionsSchema,settlements:settlementsSchema,baseball:baseballSchema,chat,memories:z.array(z.string().trim().min(1).max(300)).max(2000),
-  theme:z.enum(["light","dark"]),
+  theme:z.enum(["light","dark"]),calendar:z.strictObject({showHolidays:z.boolean()}),
 } satisfies {[K in Domain]:z.ZodType<WorkspaceData[K]>};
 
 export const writeRequest = z.strictObject({domain:z.enum(domains),revision:z.number().int().min(0).max(2147483646),value:z.unknown(),confirmedOutsideResidence:z.literal(true).optional(),monthlyDeletion:monthlyDeletion.optional()})

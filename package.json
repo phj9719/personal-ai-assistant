@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@fullcalendar/react": "7.1.5",
+    "@hyunbinseo/holidays-kr": "5.2027.2",
     "@radix-ui/react-slot": "1.5.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
