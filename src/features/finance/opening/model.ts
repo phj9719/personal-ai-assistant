@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {installmentPaymentError,purchasePlan} from "../installments/model.ts";
 import {date,id,name,text,unique,won} from "../../shared/data.ts";
 import type {Entry} from "../../modules.ts";
 import type {FinanceState} from "../model.ts";
@@ -27,9 +28,9 @@ export const openingCardSchema=z.strictObject({id,title:name,accountId:id,date,d
   unbilled:nullableMoney,monthly:nullableMoney.optional(),installments:count,completed:count,interest:nullableMoney,note:text,
 }).refine(row=>(row.total===null || row.paid===null || row.paid<=row.total) &&
   (row.installments===null || row.completed===null || row.completed<=row.installments));
-export const openingPaymentSchema=z.strictObject({id,targetId:id,kind:z.enum(["loan","card"]),date,principal:won,interest:won,
+export const openingPaymentSchema=z.strictObject({id,targetId:id,kind:z.enum(["loan","card","installment"]),date,principal:won,interest:won,
   installments:count,priorInterest:won.optional(),entryId:id.nullable(),note:text,
-}).refine(row=>row.principal+row.interest>0 && (row.kind==="card" ? !row.priorInterest : row.installments===null && (row.priorInterest ?? 0)<=row.interest));
+}).refine(row=>row.principal+row.interest>0 && (row.kind!=="loan" ? !row.priorInterest : row.installments===null && (row.priorInterest ?? 0)<=row.interest));
 
 const openingFields=z.strictObject({
   start:optionalDate,asOf:optionalDate,history:z.array(openingHistorySchema).max(2000),assets:z.array(openingAssetSchema).max(1000),
@@ -49,6 +50,7 @@ export const openingSchema=openingFields.refine(data=>{
     unique(data.assets.flatMap(row=>row.transferIds),row=>row) && unique(data.loans.filter(row=>row.ruleId),row=>row.ruleId!) &&
     unique(data.payments.filter(row=>row.entryId),row=>row.entryId!) && data.rates.every(row=>loans.has(row.loanId)) &&
     data.payments.every(row=>{
+      if (row.kind==="installment") return true;
       const target=row.kind==="loan" ? loans.get(row.targetId) : cards.get(row.targetId);
       return !!target && row.date>target.date;
     }) && data.loans.every(row=>(row.remaining===null || totalPaid(data,row.id,"loan","principal")<=row.remaining) &&
@@ -125,6 +127,20 @@ export function openingReferenceError(finance:FinanceState,ledger:Entry[],reserv
   for (const row of opening.cards) if (!validAccount(row.accountId,"card",priorCards.get(row.id))) return "미결제에 연결할 활성 카드 결제수단을 선택해 주세요.";
   for (const row of opening.history) if (row.dimension==="account" && row.reference && !accounts.has(row.reference)) return "이전 누적 금액에 연결된 결제수단이 없습니다.";
   for (const row of opening.loans) if (row.ruleId && !finance.rules.some(rule=>rule.id===row.ruleId && rule.quote.mode==="daily" && rule.purpose==="consumption" && !rule.utility)) return "대출 이자에는 일할계산형 일반 소비 고정 지출을 연결해 주세요.";
+  const byInstallment=new Map<string,Opening["payments"]>();
+  for (const row of opening.payments) {
+    if (row.kind!=="installment") continue;
+    const group=byInstallment.get(row.targetId) ?? [];
+    group.push(row);
+    byInstallment.set(row.targetId,group);
+  }
+  for (const [key,payments] of byInstallment) {
+    const entry=entries.get(key);
+    const plan=entry && purchasePlan(entry);
+    if (!plan) return "할부 납부 이력이 연결된 카드 구매 거래를 보존해 주세요.";
+    const issue=installmentPaymentError(plan,payments);
+    if (issue) return issue;
+  }
   const loanById=new Map(opening.loans.map(row=>[row.id,row]));
   for (const row of opening.payments) {
     const ruleId=row.kind==="loan" ? loanById.get(row.targetId)?.ruleId : null;
@@ -134,7 +150,7 @@ export function openingReferenceError(finance:FinanceState,ledger:Entry[],reserv
     if (!row.entryId) continue;
     const entry=entries.get(row.entryId);
     if (!entry || reserved.has(row.entryId) || entry.group!=="지출" || entry.amount!==row.principal+row.interest || entry.date!==row.date ||
-      (row.kind==="card" ? entry.ledger?.role!=="cardSettlement" : entry.ledger && entry.ledger.role!=="ordinary")) {
+      (row.kind!=="loan" ? entry.ledger?.role!=="cardSettlement" || (row.kind==="installment" && entry.ledger.singleDebit) : entry.ledger && entry.ledger.role!=="ordinary")) {
       return "납부일과 합계가 일치하는 미연결 거래를 선택해 주세요. 카드 납부는 카드 대금 출금 거래에 연결합니다.";
     }
   }

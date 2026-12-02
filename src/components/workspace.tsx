@@ -16,6 +16,7 @@ import {LifeView,lifeColor} from "@/features/life/view";
 import {initialLife} from "@/features/life/model";
 import {initialSubscriptions,moveDays,subscriptionEvents} from "@/features/subscriptions/model";
 import {subscriptionLinks} from "@/features/subscriptions/links";
+import {installmentChangeError} from "@/features/finance/installments/model";
 import {financeLinkError} from "@/features/finance/ledger/flows";
 import {defaultCategories,ledgerReferenceError} from "@/features/finance/ledger/model";
 import { FinanceView } from "@/features/finance/view";
@@ -82,7 +83,7 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
           screen === "finance" ? <FinanceView key={initialFinanceTab} initialTab={initialFinanceTab} subscriptions={subscriptions} saveSubscriptions={async next=>guard(financeLinkError(finance,records.finance,settlements,baseball,next)) && await saveSubscriptions(next)} baseball={baseball} settlements={settlements} saveSettlements={async next=>{
             return guard(linkedError(next,records.finance) || baseballLinks(baseball,records.finance,next) || subscriptionLinks(subscriptions,records.finance,finance,next,baseball) || financeLinkError(finance,records.finance,next,baseball,subscriptions)) && await saveSettlements(next);
           }} state={finance} save={async (next,deletion)=>guard(subscriptionLinks(subscriptions,records.finance,next,settlements,baseball) || financeLinkError(next,records.finance,settlements,baseball,subscriptions,finance)) && await saveFinance(next,deletion)}
-            records={records} updateRecords={async next=>guard(linkedError(settlements,next.finance) || baseballLinks(baseball,next.finance,settlements) || subscriptionLinks(subscriptions,next.finance,finance,settlements,baseball) || financeLinkError(finance,next.finance,settlements,baseball,subscriptions) || ledgerReferenceError(next.finance,records.finance,finance.accounts,finance.categories ?? defaultCategories)) && await save(next)} utilities={utilities} today={today}/> :
+            records={records} updateRecords={async next=>guard(linkedError(settlements,next.finance) || baseballLinks(baseball,next.finance,settlements) || subscriptionLinks(subscriptions,next.finance,finance,settlements,baseball) || financeLinkError(finance,next.finance,settlements,baseball,subscriptions) || installmentChangeError(next.finance,records.finance,finance.opening?.payments ?? []) || ledgerReferenceError(next.finance,records.finance,finance.accounts,finance.categories ?? defaultCategories)) && await save(next)} utilities={utilities} today={today}/> :
           <>
             <RecordsView key={screen} module={screen} records={records} today={today} theme={theme} showHolidays={calendar.showHolidays} consumption={consumption} onChange={save}
               baseballEvents={screen==="schedule" ? calendarEvents(baseball,true) : undefined}

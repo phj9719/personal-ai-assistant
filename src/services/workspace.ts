@@ -1,3 +1,4 @@
+import {installmentChangeError} from "../features/finance/installments/model";
 import {defaultCategories,ledgerReferenceError} from "../features/finance/ledger/model";
 import {financeLinkError} from "../features/finance/ledger/flows";
 import {accountLifecycleError} from "../features/finance/account-management";
@@ -90,6 +91,7 @@ function guardWorkspace(current:Documents,changes:[Domain,unknown][],monthlyDele
   const finance = get("finance");
   const oldLedger = (current.records?.value as WorkspaceData["records"]|undefined)?.finance ?? [];
   const ledgerIssue = ledgerReferenceError(ledger,oldLedger,finance.accounts,finance.categories ?? defaultCategories,importing) ||
+    installmentChangeError(ledger,oldLedger,finance.opening?.payments ?? []) ||
     financeLinkError(finance,ledger,get("settlements"),get("baseball"),get("subscriptions"),
       importing ? finance : (current.finance?.value ?? emptyData.finance) as WorkspaceData["finance"]);
   if (ledgerIssue) return ledgerIssue;

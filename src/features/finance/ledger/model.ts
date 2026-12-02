@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {installmentTerms} from "../installments/model.ts";
 import type {Entry} from "../../modules.ts";
 import {date,id,name,text,unique} from "../../shared/data.ts";
 import {accountLabel,type Account} from "../model.ts";
@@ -13,6 +14,7 @@ const method = z.enum(["deposit","card","transfer","debit","cash","other"]);
 export const ledgerDetails = z.strictObject({
   categoryId:id.nullable(),subcategoryId:id.nullable(),method:method.nullable(),accountId:id.nullable(),
   place:z.string().trim().max(150),role:z.enum(["ordinary","internal","cardSettlement"]),
+  installment:installmentTerms.optional(),singleDebit:z.literal(true).optional(),
 });
 export type LedgerDetails = z.infer<typeof ledgerDetails>;
 export function accountKind(method:LedgerDetails["method"]) {
@@ -23,6 +25,8 @@ export function accountKind(method:LedgerDetails["method"]) {
 export function validDetails(group:Direction,meta:LedgerDetails) {
   return (!meta.method || Object.hasOwn(group==="수입" ? incomeMethods : expenseMethods,meta.method)) &&
     (!meta.accountId || !!accountKind(meta.method)) && (!meta.subcategoryId || !!meta.categoryId) &&
+    (!meta.installment || (group==="지출" && meta.method==="card" && meta.role==="ordinary")) &&
+    (!meta.singleDebit || meta.role==="cardSettlement") &&
     (meta.role!=="cardSettlement" || (group==="지출" && (meta.method===null || accountKind(meta.method)==="bank")));
 }
 export const ledgerEntrySchema = z.strictObject({
@@ -32,7 +36,10 @@ export const ledgerEntrySchema = z.strictObject({
     return Math.abs(scaled-Math.round(scaled)) < Math.max(1e-7,Math.abs(scaled)*Number.EPSILON);
   }),
   completed:z.boolean().optional(),completedOn:date.optional(),ledger:ledgerDetails.optional(),
-}).refine(row=>!row.ledger || validDetails(row.group,row.ledger));
+}).refine(row=>!row.ledger || validDetails(row.group,row.ledger)).refine(row=>{
+  const terms=row.ledger?.installment;
+  return !terms || (Number.isInteger(row.amount) && (!terms.firstDue || terms.firstDue>=row.date));
+});
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>;
 export const blankDetails:LedgerDetails = {categoryId:null,subcategoryId:null,method:null,accountId:null,place:"",role:"ordinary"};
 export const normalLedgerEntry = (row:Pick<Entry,"ledger">)=>!row.ledger || row.ledger.role==="ordinary";

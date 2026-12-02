@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import {cardModes,interestTypes,purchaseMode} from "../installments/model.ts";
 import type {Entry} from "../../modules.ts";
 import {tableDate} from "../../shared/import.ts";
 import {parseNumber} from "../../utilities/model.ts";
@@ -6,7 +7,7 @@ import type {Account} from "../model.ts";
 import {accountLabel} from "../model.ts";
 import {accountKind,categoryLabels,expenseMethods,incomeMethods,ledgerEntrySchema,methodLabels,roles,type Category,type LedgerDetails} from "./model.ts";
 
-const columns=["거래 ID","거래 이름","거래 유형","거래일","금액(원)","대분류","세부 분류","결제·입금 방식","결제수단·입금 계좌","사용처·입금처","상세 내용 및 메모","집계 구분"];
+const columns=["거래 ID","거래 이름","거래 유형","거래일","금액(원)","대분류","세부 분류","결제·입금 방식","결제수단·입금 계좌","사용처·입금처","상세 내용 및 메모","집계 구분","카드 결제 구분","할부 개월 수","할부 이자 유형","예상 할부 이자","최초 납부 예정일","일시불 카드대금 출금"];
 const safeCell=(value:string)=>/^[\t\r=+\-@＝＋－＠]/.test(value) ? "'"+value : value;
 const unprotect=(value:string)=>value.replace(/^'(?=[\t\r=+\-@＝＋－＠])/,"");
 
@@ -15,16 +16,20 @@ export function exportLedger(rows:Entry[],categories:Category[],accounts:Account
   return "\uFEFF"+Papa.unparse({fields:columns,data:rows.map(row=>{
     const meta=row.ledger;
     const account=meta?.accountId ? byId.get(meta.accountId) : undefined;
+    const mode=purchaseMode(row);
+    const terms=mode==="installment" ? meta?.installment : undefined;
     const [parent,child]=categoryLabels(meta,categories);
     return [row.id,row.title,row.group,row.date,row.amount,parent==="미분류" ? "" : parent,child,meta?.method ? methodLabels[meta.method] : "",
-      account ? accountLabel(account) : "",meta?.place ?? "",row.detail,meta?.role ? roles[meta.role] : ""]
+      account ? accountLabel(account) : "",meta?.place ?? "",row.detail,meta?.role ? roles[meta.role] : "",mode ? cardModes[mode] : "",terms?.months ?? "",terms ? interestTypes[terms.interestType] : "",
+      terms?.estimatedInterest ?? "",terms?.firstDue ?? "",meta?.singleDebit ? "예" : ""]
       .map(value=>typeof value==="string" ? safeCell(value) : value);
   })});
 }
 export function ledgerFingerprint(row:Entry) {
   const meta=row.ledger;
   return JSON.stringify([row.group,row.date,row.title.trim(),row.amount,row.detail.trim(),meta?.place ?? "",meta?.method ?? null,
-    meta?.accountId ?? null,meta?.categoryId ?? null,meta?.subcategoryId ?? null,meta?.role ?? "ordinary"]);
+    meta?.accountId ?? null,meta?.categoryId ?? null,meta?.subcategoryId ?? null,meta?.role ?? "ordinary",
+    purchaseMode(row)==="installment" ? meta?.installment : null,!!meta?.singleDebit]);
 }
 
 export function parseLedgerImport(raw:Record<string,string>,accounts:Account[],categories:Category[],existing:Entry[]) {
@@ -50,11 +55,22 @@ export function parseLedgerImport(raw:Record<string,string>,accounts:Account[],c
   const rawRole=get("집계 구분","role");
   const role=(Object.entries(roles).find(([key,label])=>key===rawRole || label===rawRole)?.[0] ?? "ordinary") as LedgerDetails["role"];
   if (rawRole && role==="ordinary" && rawRole!=="ordinary" && rawRole!==roles.ordinary) return {error:"집계 구분을 확인해 주세요."};
-  let amount:number|null;
-  try {amount=parseNumber(get("금액(원)","금액","amount"),"원");}
+  const cardKind=get("카드 결제 구분");
+  const cardPurchase=group==="지출" && method==="card" && role==="ordinary";
+  const months=get("할부 개월 수"), type=get("할부 이자 유형"), estimate=get("예상 할부 이자"), firstDue=get("최초 납부 예정일");
+  const installment=cardKind===cardModes.installment;
+  if ((cardKind && (!cardPurchase || (cardKind!==cardModes.single && !installment))) ||
+      (!installment && (months || type || estimate || firstDue))) return {error:"카드 결제 구분과 할부 항목을 확인해 주세요."};
+  const interestType=Object.entries(interestTypes).find(([key,label])=>key===type || label===type)?.[0] ?? (type ? "" : "unknown");
+  const singleDebit=get("일시불 카드대금 출금");
+  if (singleDebit && singleDebit!=="예") return {error:"일시불 카드대금 출금 항목은 비워 두거나 예로 입력해 주세요."};
+  let amount:number|null, estimatedInterest:number|null;
+  try {amount=parseNumber(get("금액(원)","금액","amount"),"원");estimatedInterest=parseNumber(estimate,"원");}
   catch {return {error:"금액을 확인해 주세요."};}
   const result=ledgerEntrySchema.safeParse({id:importedId || crypto.randomUUID(),group,date,title,amount,detail:get("상세 내용 및 메모","메모","detail"),
-    ledger:{categoryId:parent?.id ?? null,subcategoryId:child?.id ?? null,method,accountId:matching[0]?.id ?? null,place:get("사용처·입금처","사용처","입금처","place"),role}});
+    ledger:{categoryId:parent?.id ?? null,subcategoryId:child?.id ?? null,method,accountId:matching[0]?.id ?? null,place:get("사용처·입금처","사용처","입금처","place"),role,
+      installment:installment ? {months:Number(months),interestType,estimatedInterest,firstDue:firstDue ? tableDate(firstDue) : null} : undefined,
+      singleDebit:singleDebit==="예" ? true : undefined}});
   if (!result.success) return {error:"날짜, 금액, 거래 방식 또는 입력 길이를 확인해 주세요."};
   if (!importedId && existing.some(row=>ledgerFingerprint(row)===ledgerFingerprint(result.data))) return {error:"이미 같은 세부 내용의 거래가 있습니다."};
   return {row:{...result.data,importKey:importedId ? "id:"+importedId : ledgerFingerprint(result.data)},title:[date,group,title,amount?.toLocaleString("ko-KR")+"원",parent?.name,child?.name,matching[0] && accountLabel(matching[0])].filter(Boolean).join(" · ")};

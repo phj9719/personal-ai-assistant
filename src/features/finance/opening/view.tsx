@@ -8,6 +8,7 @@ import {parseNumber,validMonth} from "../../utilities/model";
 import {adjusted,balance,principal,type Settlements} from "../../settlements/model";
 import type {Baseball} from "../../baseball/model";
 import type {Subscriptions} from "../../subscriptions/model";
+import {installmentHistory,installmentSchedule,installmentSummary,interestTypes,purchasePlan} from "../installments/model";
 import {accountLabel,financeStatistics,type FinanceState} from "../model";
 import {actualFlows,actualTotals,reservedEntries,sumAmounts} from "../ledger/flows";
 import {defaultCategories} from "../ledger/model";
@@ -71,7 +72,7 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
   const [dimension,setDimension]=useState<"total"|"category"|"account">("total");
   const [metric,setMetric]=useState<keyof typeof metrics>("consumption");
   const start=editing?.row ?? editing?.prefill ?? {};
-  const paymentKind=start.kind==="card" ? "card" : "loan";
+  const paymentKind=start.kind==="installment" ? "installment" : start.kind==="card" ? "card" : "loan";
   const optionsByStore:Record<Store,FormField[]>={
     history:fields(f("year","연도 (전체는 비워 두세요)"),f("month","월 (01~12)"),f("amount","누적 금액 (원)","money")),
     assets:fields(f("title","자산 이름","text",true),f("date","기준일","date",true),
@@ -91,9 +92,9 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
       f("completed","기준일 납부 완료 회차","number"),f("interest","할부 이자 (원)","money"),f("note","비고","memo")),
     rates:fields(f("date","변경 적용일","date",true),f("rate","연 금리 (%)","number",true),f("note","비고","memo")),
     payments:fields(f("date","실제 납부일","date",true),f("principal",paymentKind==="loan" ? "상환 원금 (원)" : "카드 납부 원금 (원)","money"),f("interest","납부 이자 (원)","money"),
-      ...(paymentKind==="card" ? [f("installments","이번 납부 완료 회차","number")] : [f("priorInterest","기준일 미납 이자 상환분 (원)","money")]),
+      ...(paymentKind!=="loan" ? [f("installments","이번 납부 완료 회차","number")] : [f("priorInterest","기준일 미납 이자 상환분 (원)","money")]),
       select("entryId","기존 거래 연결",ledger.filter(row=>row.group==="지출" && !reserved.has(row.id) && (!uses.has(row.id) || row.id===start.entryId)
-        && (paymentKind==="card" ? row.ledger?.role==="cardSettlement" : !row.ledger || row.ledger.role==="ordinary"))
+        && (paymentKind!=="loan" ? row.ledger?.role==="cardSettlement" && (paymentKind!=="installment" || !row.ledger.singleDebit) : !row.ledger || row.ledger.role==="ordinary"))
         .map<[string,string]>(row=>[row.id,row.date+" · "+row.title+" · "+ledgerWon(row.amount)])),f("note","비고","memo")),
   };
   function open(store:Store,row?:ObjectRow,prefill?:ObjectRow) {
@@ -132,7 +133,14 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
   };
   const loans=data.loans.map(row=>loanSummary(data,row,state));
   const cards=data.cards.map(row=>cardSummary(data,row));
-  const debt=known([...loans.map(row=>row.remaining),...loans.map(row=>row.unpaid),...cards.map(row=>row.remaining)]);
+  const plans=ledger.flatMap(row=>{
+    const plan=purchasePlan(row);
+    if (!plan) return [];
+    const history=installmentHistory(data.payments,plan.id);
+    return [{plan,summary:installmentSummary(plan,history),schedule:installmentSchedule(plan,history)}];
+  });
+  const cardDebt=known([...cards.map(row=>row.remaining),...plans.map(({summary})=>summary.remaining)]);
+  const debt=known([...loans.map(row=>row.remaining),...loans.map(row=>row.unpaid),cardDebt]);
   const linkedInterest=known(loans.map(row=>row.lifetimeInterest));
   const priorInterest=historicalTotal(data.history,"interest");
   const lifetimeInterest=priorInterest===null ? linkedInterest : combined(priorInterest,known(loans.map(row=>row.interest)));
@@ -144,7 +152,7 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
   const monthEnd=month+"-"+new Date(Date.UTC(selectedYear,selectedMonth,0)).getUTCDate();
   const loanEstimate=known(data.loans.filter(row=>(!row.start || row.start<=monthEnd) && (!row.end || row.end>=month+"-01") &&
     loanSummary(data,row,state).remaining!==0).map(row=>row.monthly));
-  const cardEstimate=known(data.cards.filter(row=>{
+  const legacyCardEstimate=known(data.cards.filter(row=>{
     if (!row.due || !validMonth(month)) return false;
     const due=Number(row.due.slice(0,4))*12+Number(row.due.slice(5,7));
     const offset=selectedYear*12+selectedMonth-due;
@@ -155,6 +163,9 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
     const offset=(selectedYear-Number(row.due!.slice(0,4)))*12+selectedMonth-Number(row.due!.slice(5,7));
     return remaining===0 ? 0 : row.monthly!=null && remaining!==null ? Math.max(0,Math.min(remaining-row.monthly*offset,row.monthly)) : row.monthly ?? null;
   }));
+  const scheduled=plans.flatMap(item=>item.schedule.filter(row=>row.due?.startsWith(month)));
+  const cardEstimate=known([legacyCardEstimate,...scheduled.map(row=>row.principal+(row.interest ?? 0))]);
+  const incompleteEstimate=scheduled.some(row=>row.interest===null);
   const separate=state.monthly.filter(row=>row.paidOn || !data.loans.some(loan=>loan.ruleId===row.ruleId && loan.monthly!==null));
   const planned=validMonth(month) ? financeStatistics(month,separate,[],[],utilities,[],baseball,subscriptions).remaining : {min:0,max:0,unknown:0};
   const expectedTotal=(estimate:number)=>sumAmounts([estimate,loanEstimate ?? 0,cardEstimate ?? 0]);
@@ -176,13 +187,13 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
       ["작성 이후 수입",data.start ? ledgerWon(after.income) : "시작일 미설정"],["작성 이후 소비",data.start ? ledgerWon(after.consumption) : "시작일 미설정"],
       ["전체 누적 수입",format(combined(prior("income"),afterRows.length ? after.income : null))],["전체 누적 소비",format(combined(prior("consumption"),afterRows.length ? after.consumption : null))],
       ["작성 이전 저축",format(prior("savings"))],["작성 이전 투자",format(prior("investment"))],["누적 대출 이자",format(lifetimeInterest)],
-      ["남은 대출 원금",format(known(loans.map(row=>row.remaining)))],["남은 카드 결제·할부",format(known(cards.map(row=>row.remaining)))],
-      ["총자산 (확인분)",format(totalAssets)],["총부채 (확인분)",format(debt)],["순자산 (확인분)",totalAssets===null || (debt===null && (data.loans.length>0 || data.cards.length>0)) ? "미입력" : ledgerWon(totalAssets-(debt ?? 0))],
+      ["남은 대출 원금",format(known(loans.map(row=>row.remaining)))],["남은 카드 결제·할부",format(cardDebt)],
+      ["총자산 (확인분)",format(totalAssets)],["총부채 (확인분)",format(debt)],["순자산 (확인분)",totalAssets===null || (debt===null && (data.loans.length>0 || data.cards.length>0 || plans.length>0)) ? "미입력" : ledgerWon(totalAssets-(debt ?? 0))],
       ["미회수 정산·대납",ledgerWon(receivable)],
     ]}/>
     <section className="panel"><h2>월별 예상 납부 금액</h2>
       <label>예상 납부 조회 월<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>
-      {validMonth(month) && <><p><strong>확인분 합계 {ledgerWon(expectedTotal(planned.min))}{planned.max!==planned.min && " ~ "+ledgerWon(expectedTotal(planned.max))}</strong></p><p>대출 {format(loanEstimate)} · 카드 {format(cardEstimate)} · 별도 고정지출·구독 {ledgerWon(planned.min)}
+      {validMonth(month) && <><p><strong>확인분 합계 {ledgerWon(expectedTotal(planned.min))}{planned.max!==planned.min && " ~ "+ledgerWon(expectedTotal(planned.max))}</strong></p><p>대출 {format(loanEstimate)} · 카드 {format(cardEstimate)}{incompleteEstimate && " + 미확인 이자"} · 별도 고정지출·구독 {ledgerWon(planned.min)}
         {planned.max!==planned.min && " ~ "+ledgerWon(planned.max)}{planned.unknown>0 && " · 미정 "+planned.unknown+"건"}</p></>}
       <p className="muted">대출 예상액은 입력값을 사용합니다. 회차별 금액이 없는 카드 할부 및 조건이 부족한 미래 이자는 미정으로 둡니다.</p>
     </section>
@@ -210,6 +221,34 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
           <span>{rate.date} · {rate.rate}% {rate.note}</span>{actions("rates",rate)}
         </li>)}</ul>{paymentRows("loan",loan.id)}</>;
     })}
+    <section className="panel"><h2>가계부 카드 할부</h2>
+      <p className="muted">구매 거래와 연결됩니다. 작성 시작일 이전에 이미 일부 납부한 건은 아래 카드 미결제·할부에서 기준일 잔액을 등록하세요.</p>
+      {!plans.length && <p className="empty">등록된 가계부 할부가 없습니다.</p>}
+      <ul className="rows finance-rows">{plans.map(({plan,summary,schedule})=><li key={plan.id}>
+        <details className="installment-plan">
+          <summary><strong>{plan.title}</strong> · {plan.terms.archived ? "일시불 전환" : summary.remaining===0 ? "완납" : "남은 원금 "+ledgerWon(summary.remaining)}</summary>
+          <p>{plan.date} · {accountLabel(state.accounts.find(row=>row.id===plan.accountId))} · {interestTypes[plan.terms.interestType]}</p>
+          <p>구매 원금 {ledgerWon(plan.amount)} · 납부 원금 {ledgerWon(summary.paid)} · 남은 원금 {ledgerWon(summary.remaining)}</p>
+          <p>실제 납부 합계 {ledgerWon(summary.cash)} · 실제 이자 {ledgerWon(summary.interest)} · 완료 {summary.completed}/{plan.terms.months}회 · 남은 {summary.roundsLeft}회</p>
+          <p>최초 납부 예정일 {plan.terms.firstDue ?? "미지정"} · 예상 총이자 {format(plan.terms.interestType==="free" ? 0 : plan.terms.estimatedInterest)}</p>
+          {plan.terms.archived && <p className="muted">일시불 변경으로 이후 할부 예정액이 중단되었습니다. 기존 납부 이력과 남은 원금을 확인할 수 있습니다.</p>}
+          {summary.remaining>0 && <div className="row-actions">
+            {!plan.terms.archived && <Button variant="outline" onClick={()=>open("payments",undefined,{
+              kind:"installment",targetId:plan.id,date:today>=plan.date ? today : plan.date,installments:1,
+              principal:schedule[0]?.principal,interest:schedule[0]?.interest,
+            })}>회차 납부 기록</Button>}
+            <Button variant="outline" onClick={()=>open("payments",undefined,{
+              kind:"installment",targetId:plan.id,date:today>=plan.date ? today : plan.date,installments:summary.roundsLeft,principal:summary.remaining,
+            })}>중도 상환·완납</Button>
+          </div>}
+          {paymentRows("installment",plan.id)}
+          {schedule.length>0 && <details><summary>남은 회차별 예상 금액</summary>
+            <ul className="rows finance-rows">{schedule.map(row=><li key={row.round}><span>{row.round}회차 · {row.due ?? "예정일 미지정"}</span>
+              <span>원금 {ledgerWon(row.principal)} · 이자 {format(row.interest)} · 합계 {row.interest===null ? ledgerWon(row.principal)+" + 미확인 이자" : ledgerWon(row.principal+row.interest)}</span>
+            </li>)}</ul></details>}
+        </details>
+      </li>)}</ul>
+    </section>
     {list("cards",labels.cards,data.cards,row=>{
       const card=row as Opening["cards"][number], result=cardSummary(data,card);
       return <><strong>{card.title}</strong><p>{accountLabel(state.accounts.find(account=>account.id===card.accountId))} · 기준일 {card.date} · 예정일 {card.due ?? "미지정"}</p>
@@ -264,9 +303,19 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
     }}><p>선택한 기록을 삭제할까요? 연결한 가계부 원본 거래는 보존됩니다.</p></Editor>}
   </>;
 
-  function paymentRows(kind:"loan"|"card",id:string) {
-    return <ul className="rows finance-rows">{data.payments.filter(row=>row.kind===kind && row.targetId===id).sort((a,b)=>b.date.localeCompare(a.date)).map(row=><li key={row.id}>
-      <span>{row.date} · 원금 {ledgerWon(row.principal)} · 이자 {ledgerWon(row.interest)}{row.priorInterest ? " · 이전 미납 이자 "+ledgerWon(row.priorInterest) : ""}{row.entryId && " · 기존 거래 연결"} {row.note}</span>
+  function paymentRows(kind:Opening["payments"][number]["kind"],id:string) {
+    let previousRounds=0;
+    const entries=data.payments.filter(row=>row.kind===kind && row.targetId===id).sort((a,b)=>a.date.localeCompare(b.date)).map(row=>{
+      const completed=row.installments ?? 0;
+      const first=previousRounds+1;
+      previousRounds+=completed;
+      const rounds=kind==="installment" && completed
+        ? (completed===1 ? String(first) : first+"~"+previousRounds)+"회차"
+        : completed ? "완료 "+completed+"회" : "";
+      return {row,rounds};
+    }).reverse();
+    return <ul className="rows finance-rows">{entries.map(({row,rounds})=><li key={row.id}>
+      <span>{row.date}{rounds && " · "+rounds} · 원금 {ledgerWon(row.principal)} · 이자 {ledgerWon(row.interest)} · 납부 합계 {ledgerWon(row.principal+row.interest)}{row.priorInterest ? " · 이전 미납 이자 "+ledgerWon(row.priorInterest) : ""}{row.entryId && " · 기존 거래 연결"} {row.note}</span>
       {actions("payments",row)}
     </li>)}</ul>;
   }

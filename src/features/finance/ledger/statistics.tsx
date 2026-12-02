@@ -108,6 +108,11 @@ function ScopedStatistics({state,ledger,settlements,baseball,subscriptions,month
       ["투자",ledgerWon(report.investment)],["실제 자금 유입",ledgerWon(report.inflow)],["실제 자금 유출",ledgerWon(report.outflow)],
       ["수입·소비 차액",ledgerWon(report.income-report.consumption)],["실제 자금 차액",ledgerWon(report.balance)],["일평균 소비",days ? ledgerWon(report.consumption/days) : "—"],
       ["정산·대납 회수금",ledgerWon(report.refunds)]]}/>
+    <section aria-label="카드 결제 통계"><h2>카드 결제 및 금융비용</h2>
+      <Cards items={[[ "일시불 구매 소비",ledgerWon(report.singleConsumption) ],[ "할부 구매 소비",ledgerWon(report.installmentConsumption) ],
+        [ "일시불 실제 출금",ledgerWon(report.singleOutflow) ],[ "할부 실제 납부",ledgerWon(report.installmentOutflow) ],
+        [ "미분류 카드 출금",ledgerWon(report.unallocatedCardOutflow) ],[ "실제 카드 이자·금융비용",ledgerWon(report.financialCost) ]]}/>
+    </section>
     {!filters.from && !filters.to && validMonth(chosenMonth) && <Cards items={[["전월 대비 소비",comparison(-1)],["전년 동월 대비 소비",comparison(-12)]]}/>}
     <div className="finance-breakdown">
       <Breakdown title="대분류별 지출" rows={byCategory} total={report.consumption} onClick={value=>drill("category",value)}/>

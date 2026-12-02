@@ -276,3 +276,9 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
   .ledger-table tbody td[data-label]::before {content:attr(data-label);display:block;color:var(--muted);font-size:.75rem}
   .ledger-table tbody td:last-child {grid-column:1/-1}
 }
+
+.ledger-editor-wide {grid-column:1 / -1}
+.ledger-memo textarea {width:100%;min-height:88px;resize:vertical}
+.installment-plan {min-width:0;overflow-wrap:anywhere}
+.installment-plan > summary {cursor:pointer}
+.installment-plan > .row-actions {margin-block:10px}
