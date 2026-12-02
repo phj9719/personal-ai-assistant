@@ -95,10 +95,12 @@ function MonthlyStatistics({month,state,records,utilities,settlements,baseball,s
 type Editor = {kind:"rule";rule?:Rule} | {kind:"account";account?:Account} | {kind:"transfer";transfer?:Transfer} | {kind:"monthly";row:Monthly};
 type Removal = {kind:"rule"|"account"|"transfer";id:string};
 
-export function FinanceView({state,save,records,updateRecords,utilities,today,settlements,saveSettlements,baseball,subscriptions,saveSubscriptions,initialTab}:{initialTab?:number;
+export function FinanceView({state,save,records,updateRecords,utilities,today,settlements,saveSettlements,baseball,subscriptions,saveSubscriptions,initialTab,allowedTabs,tabNames}:{initialTab?:number;allowedTabs?:number[];tabNames?:Record<number,string|undefined>;
   subscriptions:Subscriptions;saveSubscriptions:(state:Subscriptions)=>Promise<boolean>;state:FinanceState;save:(state:FinanceState,deletion?:MonthlyDeletion)=>Promise<boolean>;baseball:Baseball;settlements:Settlements;saveSettlements:(value:Settlements)=>Promise<boolean>;records:Records;updateRecords:(records:Records)=>Promise<boolean>; utilities:UtilityState; today:string;
 }) {
-  const [tab,setTab] = useState(initialTab ?? 0);
+  const [selectedTab,setTab] = useState(initialTab ?? 0);
+  const available=allowedTabs ?? tabs.map((_,index)=>index);
+  const tab=available.includes(selectedTab) ? selectedTab : available[0] ?? 0;
   const [month,setMonth] = useState(today.slice(0,7));
   const [editing,setEditing] = useState<Editor|null>(null);
   const [removing,setRemoving] = useState<Removal|null>(null);
@@ -122,17 +124,18 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
 
   return <>
     <div className="finance-tabs" role="tablist" aria-label="가계부">
-      {tabs.map((title,index)=><button type="button" id={"finance-tab-"+index} role="tab" aria-selected={tab===index}
+      {tabs.map((title,index)=>available.includes(index) && <button type="button" id={"finance-tab-"+index} role="tab" aria-selected={tab===index}
         aria-controls="finance-panel" tabIndex={tab===index ? 0 : -1} key={title} onClick={()=>{setTab(index);setStatus("");}}
         onKeyDown={event=>{
-          const keys:Record<string,number> = {ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length,Home:0,End:tabs.length-1};
+          const current=available.indexOf(index);
+          const keys:Record<string,number> = {ArrowLeft:available[(current+available.length-1)%available.length],ArrowRight:available[(current+1)%available.length],Home:available[0],End:available.at(-1)!};
           const next = keys[event.key];
           if (next===undefined) return;
           event.preventDefault();
           setTab(next);
           setStatus("");
           document.getElementById("finance-tab-"+next)?.focus();
-        }}>{title}</button>)}
+        }}>{index===0 ? title : tabNames?.[index] ?? title}</button>)}
     </div>
     <section role="tabpanel" id="finance-panel" aria-labelledby={"finance-tab-"+tab}>
       {tab===0 ? <>
@@ -148,7 +151,7 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
         accounts={accountSuggestions(state.accounts)} today={today}/> : tab===6 ? <SubscriptionsView data={subscriptions} save={saveSubscriptions} finance={state}
           ledger={records.finance} settlements={settlements} baseball={baseball} today={today}/> : tab===7 ?
           <OpeningView state={state} ledger={records.finance} settlements={settlements} baseball={baseball} subscriptions={subscriptions}
-            utilities={utilities} today={today} save={save} onSettlements={()=>setTab(5)}/> : <>
+            utilities={utilities} today={today} save={save} onSettlements={available.includes(5) ? ()=>setTab(5) : undefined}/> : <>
         <div className="page-title finance-title">
           <h1>{tabs[tab]}</h1>
           {tab!==3 && <label>조회 월<input aria-label="조회 월" type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>}

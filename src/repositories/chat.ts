@@ -1,5 +1,5 @@
 import type {PoolClient} from "pg";
-import { database,transaction } from "../lib/db/pool";
+import { database } from "../lib/db/pool";
 import type {ChatSession} from "../features/workspace/data";
 import type {ChatAction} from "../features/workspace/chat";
 
@@ -35,8 +35,7 @@ export async function importChat(client:PoolClient,userId:string,sessions:ChatSe
   return readChat(userId,client);
 }
 
-export async function changeChat(userId:string,action:ChatAction) {
-  return transaction(async client=>{
+export async function changeChat(client:PoolClient,userId:string,action:ChatAction) {
     await client.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[userId]);
     if (action.action==="clear") {
       await client.query("DELETE FROM chat_sessions WHERE user_id=$1",[userId]);
@@ -76,7 +75,6 @@ export async function changeChat(userId:string,action:ChatAction) {
       }
     }
     return readChat(userId,client);
-  });
 }
 
 export class ChatWriteConflict extends Error {}

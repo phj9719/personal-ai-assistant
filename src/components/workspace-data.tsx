@@ -1,6 +1,7 @@
 "use client";
 
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from "react";
+import type {Menu} from "@/features/access/policy";
 import {browserKeys,domains,emptyData,type Documents,type Domain,type WorkspaceData} from "@/features/workspace/data";
 import type {ChatAction} from "@/features/workspace/chat";
 import type {ChatSession} from "@/features/workspace/data";
@@ -11,29 +12,58 @@ import {useLocal} from "./use-local";
 
 type Storage = {
   documents:Documents;
+  owner?:string;
+  menus:Menu[];
   write:(body:unknown)=>Promise<boolean>;
 };
 const StorageContext = createContext<Storage|null>(null);
 
-export function WorkspaceStorage({remote,children}:{remote:boolean;children:ReactNode}) {
+export function WorkspaceStorage({remote,owner,children}:{remote:boolean;owner?:string;children:ReactNode}) {
   const [documents,setDocuments] = useState<Documents|null>(null);
+  const [menus,setMenus]=useState<Menu[]>([]);
   const [error,setError] = useState("");
   const [pending,setPending] = useState(false);
   const busy = useRef(false);
   const read = useCallback(async (signal?:AbortSignal)=>{
     const deadline = AbortSignal.timeout(15000);
     const response = await fetch("/api/workspace",{cache:"no-store",signal:signal ? AbortSignal.any([signal,deadline]) : deadline});
-    if (!response.ok) throw new Error(response.status===401 ? "로그인이 만료되었습니다. 다시 로그인해 주세요." : "데이터베이스에서 데이터를 불러오지 못했습니다.");
-    const result = await response.json() as {documents:Documents};
+    if (!response.ok) {
+      setDocuments(null);
+      if (response.status===401) window.location.replace("/login");
+      if (response.status===403) window.location.replace("/account");
+      throw new Error("현재 업무 데이터를 불러오지 못했습니다.");
+    }
+    const result = await response.json() as {documents:Documents;menus:Menu[];owner:string};
+    if (result.owner!==owner) {
+      setDocuments(null);
+      window.location.reload();
+      return;
+    }
     setDocuments(result.documents);
+    setMenus(result.menus);
     setError("");
-  },[]);
+  },[owner]);
   useEffect(()=>{
     if (!remote) return;
     const controller = new AbortController();
+    const channel=typeof BroadcastChannel==="undefined" ? null : new BroadcastChannel("onharu-account");
+    if (channel) {
+      channel.onmessage=event=>{
+        if (event.data!==owner) {
+          setDocuments(null);
+          window.location.reload();
+        }
+      };
+      channel.postMessage(owner);
+    }
     void Promise.resolve().then(()=>read(controller.signal)).catch(error=>{if (!controller.signal.aborted) setError(error.message);});
-    return ()=>controller.abort();
-  },[remote,read]);
+    const refresh=()=>{if (document.visibilityState==="visible" && !busy.current) void read(controller.signal).catch(error=>{if (!controller.signal.aborted) setError(error.message);});};
+    const restore=(event:PageTransitionEvent)=>{if (event.persisted) window.location.reload();};
+    const timer=window.setInterval(refresh,15000);
+    document.addEventListener("visibilitychange",refresh);
+    window.addEventListener("pageshow",restore);
+    return ()=>{controller.abort();channel?.close();window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);window.removeEventListener("pageshow",restore);};
+  },[remote,owner,read]);
 
   async function write(body:unknown) {
     if (busy.current) return false;
@@ -46,7 +76,7 @@ export function WorkspaceStorage({remote,children}:{remote:boolean;children:Reac
       });
       const result = await response.json() as {documents?:Documents;error?:string};
       if (!response.ok || !result.documents) {
-        if (response.status===409) await read();
+        if ([401,403,409].includes(response.status)) await read();
         throw new Error(result.error ?? "저장하지 못했습니다.");
       }
       setDocuments(current=>({...current,...result.documents}));
@@ -65,7 +95,7 @@ export function WorkspaceStorage({remote,children}:{remote:boolean;children:Reac
     <p role={error ? "alert" : "status"}>{error || "저장된 데이터를 불러오는 중입니다."}</p>
     {error && <Button onClick={()=>{setError("");void read().catch(failure=>setError(failure.message));}}>다시 시도</Button>}
   </main>;
-  return <StorageContext.Provider value={{documents,write}}>
+  return <StorageContext.Provider value={{documents,owner,menus,write}}>
     <fieldset disabled={pending} className="min-w-0 border-0 p-0">
       {children}
     </fieldset>
@@ -75,6 +105,8 @@ export function WorkspaceStorage({remote,children}:{remote:boolean;children:Reac
     </div>}
   </StorageContext.Provider>;
 }
+
+export function useWorkspaceMenus() {return useContext(StorageContext)?.menus;}
 
 export type Save<T> = (value:T,confirmation?:boolean|MonthlyDeletion)=>Promise<boolean>;
 
@@ -135,6 +167,15 @@ function browserData() {
   return data;
 }
 
+function saveExport(data:Partial<Record<Domain,unknown>>) {
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download="onharu-browser-data.json";
+  link.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 export function BrowserImport() {
   const remote = useContext(StorageContext);
   const [preview,setPreview] = useState<Partial<Record<Domain,unknown>>|null>(null);
@@ -163,12 +204,7 @@ export function BrowserImport() {
       try {
         const data = browserData();
         if (!Object.keys(data).length) {setStatus("내보낼 데이터가 없습니다.");return;}
-        const url = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
-        const link = document.createElement("a");
-        link.href=url;
-        link.download="onharu-browser-data.json";
-        link.click();
-        window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+        saveExport(data);
         setStatus("내보낸 파일에 개인 기록이 포함될 수 있습니다. 안전한 곳에 보관해 주세요.");
       } catch {setStatus("브라우저 데이터를 내보낼 수 없습니다.");}
     }}>브라우저 데이터 내보내기</Button></div>
@@ -176,11 +212,18 @@ export function BrowserImport() {
   </section>;
   return <section className="panel settings">
     <h2>브라우저 데이터 가져오기</h2>
-    <p>이 주소의 브라우저 데이터 또는 온하루에서 내보낸 파일을 확인합니다. 가져오기는 대상 영역이 비어 있을 때 한 번만 실행되며 원본은 보존됩니다.</p>
-    <div><Button variant="outline" onClick={()=>{
-      try {showPreview(browserData());}
-      catch {setPreview(null);setConfirmed(false);setStatus("브라우저의 저장 데이터를 읽을 수 없습니다.");}
-    }}>가져올 항목 확인</Button></div>
+    <p>본인이 내보낸 온하루 데이터 파일을 선택합니다. 대상 영역이 비어 있을 때 한 번만 가져올 수 있습니다.</p>
+    <div><Button variant="outline" onClick={async ()=>{
+      try {
+        const response=await fetch("/api/workspace",{cache:"no-store",signal:AbortSignal.timeout(15000)});
+        if (!response.ok) throw new Error();
+        const {documents,owner}=await response.json() as {documents:Documents;owner:string};
+        if (owner!==remote.owner) throw new Error();
+        const data=Object.fromEntries(Object.entries(documents).filter(([key])=>key!=="theme").map(([key,row])=>[key,row.value]));
+        saveExport(data);
+        setStatus("현재 계정에서 접근할 수 있는 작업공간 데이터를 내보냈습니다.");
+      } catch {setStatus("작업공간 데이터를 내보내지 못했습니다.");}
+    }}>내 작업공간 내보내기</Button></div>
     <label>온하루 데이터 파일<input type="file" accept=".json,application/json" onChange={async event=>{
       const input=event.currentTarget;
       const file=input.files?.[0];

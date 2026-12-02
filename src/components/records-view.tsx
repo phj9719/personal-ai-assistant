@@ -18,7 +18,7 @@ function Stats({items}:{items:[string,string][]}) {
   return <div className="stats">{items.map(([name,value])=><div className="panel stat" key={name}><span>{name}</span><strong>{value}</strong></div>)}</div>;
 }
 
-export function Summary({records,today,housingCost,consumption,receivables,demo}:{demo:boolean;receivables:{balance:number;scheduled:number;unknownScheduled:number};records:Records;today:string;consumption:number;housingCost:{total:number|null;complete:boolean}}) {
+export function Summary({records,today,housingCost,consumption,receivables,demo,allowed=()=>true}:{allowed?:(menu:string)=>boolean;demo:boolean;receivables:{balance:number;scheduled:number;unknownScheduled:number};records:Records;today:string;consumption:number;housingCost:{total:number|null;complete:boolean}}) {
   const stats = summarize(records,today.slice(0,7));
   const due = records.schedule.filter(row=>row.date === today);
   return <>
@@ -27,8 +27,8 @@ export function Summary({records,today,housingCost,consumption,receivables,demo}
       ["전체 미수금",number.format(receivables.balance)+"원"],["이번 달 입금 예정",number.format(receivables.scheduled)+"원"+(receivables.unknownScheduled ? " + 미정 "+receivables.unknownScheduled+"건" : "")],
       ["오늘 일정",`${due.length}건`],["남은 할 일",`${stats.open}건`],["이번 달 소비",`${number.format(consumption)}원`],
       ["재고 품목",`${records.inventory.length}개`],["이번 달 본인 주거비",housingCost.total===null ? "—" : `${number.format(housingCost.total)}원${housingCost.complete ? "" : " (확인분)"}`],["학습 기록",`${records.learning.filter(row=>row.group === "학습 기록").length}건`],
-    ]}/>
-    <section className="panel"><h2>오늘 일정</h2>{due.length ? <ul>{due.map(row=><li key={row.id}>{row.title}</li>)}</ul> : <p>등록된 일정이 없습니다.</p>}</section>
+    ].filter((_,index)=>allowed(["settlements","settlements","schedule","tasks","finance","inventory","utilities","learning"][index])) as [string,string][]}/>
+    {allowed("schedule") && <section className="panel"><h2>오늘 일정</h2>{due.length ? <ul>{due.map(row=><li key={row.id}>{row.title}</li>)}</ul> : <p>등록된 일정이 없습니다.</p>}</section>}
   </>;
 }
 
@@ -43,7 +43,7 @@ function TransactionsChart({ rows, groups }: {rows:Entry[];groups:readonly strin
   </ResponsiveContainer></section>;
 }
 
-export function RecordsView({module,records,today,theme,showHolidays=true,consumption,onChange,linked,baseballEvents=[],linkedEvents=[]}:{linkedEvents?:{id:string;title:string;date:string;url:string;color:string}[];baseballEvents?:BaseballEvent[];linked?:Set<string>;module:ModuleKey;records:Records;today:string;theme:"light"|"dark";showHolidays?:boolean;consumption?:number;onChange:(records:Records)=>Promise<boolean>}) {
+export function RecordsView({module,records,today,theme,showHolidays=true,consumption,onChange,allowed=()=>true,linked,baseballEvents=[],linkedEvents=[]}:{allowed?:(menu:string)=>boolean;linkedEvents?:{id:string;title:string;date:string;url:string;color:string}[];baseballEvents?:BaseballEvent[];linked?:Set<string>;module:ModuleKey;records:Records;today:string;theme:"light"|"dark";showHolidays?:boolean;consumption?:number;onChange:(records:Records)=>Promise<boolean>}) {
   const config = modules[module];
   const [query,setQuery] = useState("");
   const [group,setGroup] = useState("");
@@ -60,7 +60,7 @@ export function RecordsView({module,records,today,theme,showHolidays=true,consum
     <div className="page-title"><div><h1>{config.title}</h1><p className="muted">{config.description}</p></div>
     <Button onClick={()=>setEditing({id:"",title:"",group:group || config.groups[0],date:today,amount:0,detail:""})}><Plus size={18}/>추가</Button></div>
     {module === "finance" && <Stats items={[["수입",number.format(stats.income)+"원"],["지출",number.format(stats.expense)+"원"],["차액",number.format(stats.income-stats.expense)+"원"]]}/>}
-    {module === "analytics" && <Stats items={[["전체 활동 시간",stats.activity+"분"],["할 일 완료율",stats.completed+stats.open ? Math.round(100*stats.completed/(stats.completed+stats.open))+"%" : "0%"],["이번 달 소비",number.format(consumption ?? stats.expense)+"원"],["학습 기록",records.learning.filter(row=>row.group === "학습 기록").length+"건"]]}/>}
+    {module === "analytics" && <Stats items={[["전체 활동 시간",stats.activity+"분"],["할 일 완료율",stats.completed+stats.open ? Math.round(100*stats.completed/(stats.completed+stats.open))+"%" : "0%"],["이번 달 소비",number.format(consumption ?? stats.expense)+"원"],["학습 기록",records.learning.filter(row=>row.group === "학습 기록").length+"건"]].filter((_,index)=>allowed(["analytics","tasks","finance","learning"][index])) as [string,string][]}/>}
     <div className={monthly ? "records-content with-chart" : "records-content"}>
       {monthly && <TransactionsChart rows={records[module]} groups={config.groups}/>}
       <section className="panel">

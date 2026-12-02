@@ -90,3 +90,12 @@ API는 사용자 소유 잠금과 문서 리비전을 사용한다. 같은 거�
 
 
 카드 거래는 선택적 `ledger.installment`에 회차 및 이자 조건과 일시불 전환 시의 보존 표시를 저장한다. 일시불 출금은 카드대금 출금의 선택적 `ledger.singleDebit`으로 식별한다. 연결된 납부는 기존 `finance.opening.payments`에 `kind: installment`와 구매 거래 ID를 저장하며, 최초 구매 원금과 예정 회차를 별도로 복제하지 않는다. 과거 문서와 기존 할부 스냅샷 형식은 그대로 읽으며 신규 마이그레이션은 없다. CSV는 활성 할부의 구매 조건을 다루며 실제 납부 이력은 작업공간 데이터에 보관한다.
+
+
+## 다중 사용자 운영 저장
+
+`011_multi_user_access.sql`이 `users`에 상태, 역할, 인증 버전, 비밀번호 변경 요구, 검토·최근 로그인 시각과 AI 한도를 추가한다. 가장 먼저 생성된 계정을 관리자로 지정하며 기존 계정에는 기존 업무 전체 그룹을 부여한다. 기존 비밀번호 해시와 개인 문서·채팅 행의 소유권은 그대로 유지된다.
+
+`service_menus`, `menu_permission_groups`, `menu_group_permissions`, `user_permission_groups`, `user_menu_permissions`는 메뉴와 권한을 관리한다. 서비스 설정은 `service_settings`, 공지는 `service_notices`에 저장한다. `login_histories`, `admin_audit_logs`, `auth_rate_windows`, `ai_usage_logs`에는 운영에 필요한 메타데이터만 저장한다. 시간은 타임존 인식 타입을 사용하고 일일 AI 한도는 Asia/Seoul 자정에 갱신한다.
+
+정규화 업무 테이블은 사용자 FK와 소유자 복합 FK를 유지한다. JSONB와 관계형 채팅은 애플리케이션의 세션 기반 필터와 서버 참조 검증을 사용한다. 공용 연결 풀의 컨텍스트 관리와 기존 정규화·JSONB 경로가 함께 있으므로 이번에 RLS를 활성화하지 않았다. 탈퇴는 소유자 조건으로 업무 행, 설정과 기록을 삭제한 뒤 계정 개인 정보를 익명화한다. 감사 참조에 필요한 ID는 유지한다.

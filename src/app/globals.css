@@ -282,3 +282,21 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 .installment-plan {min-width:0;overflow-wrap:anywhere}
 .installment-plan > summary {cursor:pointer}
 .installment-plan > .row-actions {margin-block:10px}
+
+.admin-shell {display:grid;grid-template-columns:minmax(190px,235px) minmax(0,1fr);gap:16px;padding:16px;max-width:1440px;margin:auto}
+.admin-side {align-self:start;position:sticky;top:12px}
+.admin-side nav {display:flex;flex-direction:column;gap:4px}
+.admin-side nav a,.admin-header a {padding:8px}
+.admin-side nav [aria-current=page] {background:var(--tint);border-radius:8px;color:var(--accent)}
+.admin-main {min-width:0;overflow-wrap:anywhere}
+.admin-header {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.admin-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.admin-main summary {cursor:pointer}
+.admin-main textarea,.admin-main select,.admin-main input:not([type=checkbox]) {max-width:100%}
+@media (max-width:760px) {
+  .admin-shell {grid-template-columns:minmax(0,1fr);padding:8px}
+  .admin-side {position:static}
+  .admin-side nav {flex-direction:row;flex-wrap:wrap}
+}
+.sidebar nav .sub-menu {padding-inline-start:35px}
+.service-notice {white-space:pre-wrap;overflow-wrap:anywhere}

@@ -85,8 +85,14 @@ async function createOwner(client) {
   if (!email || email.length>254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !hash || !/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(hash)) {
     throw new Error("Set valid ADMIN_EMAIL and ADMIN_PASSWORD_HASH");
   }
-  const result = await client.query(
-    "INSERT INTO users(email,name,password_hash) VALUES($1,'관리자',$2) ON CONFLICT (lower(email)) DO NOTHING",[email,hash]);
+  await client.query("BEGIN");
+  await client.query("SELECT pg_advisory_xact_lock(912047514)");
+  const result=await client.query(`WITH created AS (
+    INSERT INTO users(email,name,password_hash,role)
+    SELECT $1,'관리자',$2,'admin' WHERE NOT EXISTS(SELECT 1 FROM users)
+    ON CONFLICT DO NOTHING RETURNING id)
+    INSERT INTO user_permission_groups(user_id,group_id) SELECT id,'00000000-0000-4000-8000-000000000001' FROM created`,[email,hash]);
+  await client.query("COMMIT");
   console.log(result.rowCount ? "Owner account created" : "Owner account already exists and was preserved");
 }
 

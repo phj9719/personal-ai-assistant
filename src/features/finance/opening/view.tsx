@@ -54,7 +54,7 @@ function EditFields({items,row}:{items:FormField[];row:ObjectRow}) {
 
 export function OpeningView({state,ledger,settlements,baseball,subscriptions,utilities,today,save,onSettlements}:{
   state:FinanceState;ledger:Entry[];settlements:Settlements;baseball:Baseball;subscriptions:Subscriptions;utilities:UtilityState;today:string;
-  save:(state:FinanceState)=>Promise<boolean>;onSettlements:()=>void;
+  save:(state:FinanceState)=>Promise<boolean>;onSettlements?:()=>void;
 }) {
   const data=state.opening ?? blankOpening;
   const [editing,setEditing]=useState<Draft|null>(null);
@@ -258,7 +258,7 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
         <Button variant="outline" onClick={()=>open("payments",undefined,{kind:"card",targetId:card.id,date:today})}>카드 납부 기록</Button>
         {paymentRows("card",card.id)}</>;
     })}
-    <section className="panel"><div className="finance-heading"><h2>작성 이전 정산·대납</h2><Button variant="outline" onClick={onSettlements}>정산·대납 관리로</Button></div>
+    <section className="panel"><div className="finance-heading"><h2>작성 이전 정산·대납</h2>{onSettlements && <Button variant="outline" onClick={onSettlements}>정산·대납 관리로</Button>}</div>
       {!data.start ? <p>작성 시작일을 설정하면 이전 정산·대납과 이후 입금을 확인할 수 있습니다.</p> : !receivables.length && <p className="empty">등록된 이전 정산·대납이 없습니다.</p>}
       <ul className="rows finance-rows">{receivables.map(row=><li key={row.id}><div><strong>{row.title}</strong><p>최초 결제 {ledgerWon(principal(row))}
         {" · 이전 회수 "+ledgerWon(sumAmounts(row.receipts.filter(item=>item.date<data.start!).map(item=>item.amount)))}
