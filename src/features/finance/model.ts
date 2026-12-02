@@ -1,7 +1,11 @@
+import type {Opening} from "./opening/model.ts";
+import {actualFlows,actualTotals} from "./ledger/flows.ts";
+import type {LedgerDetails} from "./ledger/model.ts";
+import type {Category} from "./ledger/model.ts";
 import {z} from "zod";
-import {forecasts,initialSubscriptions,postedExpenses,type Subscriptions} from "../subscriptions/model.ts";
-import {baseballExpenses,initialBaseball,type Baseball} from "../baseball/model.ts";
-import {linkedIds,settlementFlows,type Settlements} from "../settlements/model.ts";
+import {forecasts,initialSubscriptions,type Subscriptions} from "../subscriptions/model.ts";
+import {initialBaseball,type Baseball} from "../baseball/model.ts";
+import {type Settlements} from "../settlements/model.ts";
 import { validDate, validMonth, type UtilityState } from "../utilities/model.ts";
 
 export const purposes = { consumption:"일반 소비", savings:"저축", investment:"투자" } as const;
@@ -41,10 +45,10 @@ export type Rule = {
 export type Monthly = {
   ruleId:string; month:string; title:string; purpose:Purpose; payment:Payment; quote:Quote;
   timing:Rule["timing"]; due:string|null; utility:Rule["utility"];
-  periodStart:string; periodEnd:string; paidOn:string|null; paidAmount:number|null;
+  periodStart:string; periodEnd:string; paidOn:string|null; paidAmount:number|null; entryId?:string|null;
 };
 export type Transfer = {id:string; title:string; date:string; amount:number; purpose:"savings"|"investment"; payment:Payment};
-export type FinanceState = {accounts:Account[]; rules:Rule[]; monthly:Monthly[]; transfers:Transfer[]};
+export type FinanceState = {categories?:Category[];opening?:Opening;accounts:Account[]; rules:Rule[]; monthly:Monthly[]; transfers:Transfer[]};
 
 export function initialFinance(today:string): FinanceState {
   return {
@@ -132,13 +136,8 @@ export function estimateTotals(estimates:ReturnType<typeof expected>[]) {
   };
 }
 
-export function financeStatistics(month:string, monthly:Monthly[], transfers:Transfer[], ledger:{id?:string;group:string;amount:number;date:string}[], utility:UtilityState, settlements:Settlements=[], baseball:Baseball=initialBaseball,subscriptions:Subscriptions=initialSubscriptions) {
+export function financeStatistics(month:string, monthly:Monthly[], transfers:Transfer[], ledger:{id?:string;group:string;amount:number;date:string;ledger?:LedgerDetails}[], utility:UtilityState, settlements:Settlements=[], baseball:Baseball=initialBaseball,subscriptions:Subscriptions=initialSubscriptions,opening?:Opening,accounts:Account[]=[]) {
   const rows = monthly.filter(row=>row.month===month);
-  const linked = linkedIds(settlements);
-  const settlement = settlementFlows(settlements,month);
-  const baseballRows=baseballExpenses(baseball,month,settlements,ledger);
-  const baseballCost=add(baseballRows.map(row=>row.amount));
-  const records = ledger.filter(row=>row.date.startsWith(month) && (!row.id || !linked.has(row.id)));
   const [year,part]=month.split("-").map(Number);
   const last=month+"-"+new Date(Date.UTC(year,part,0)).getUTCDate();
   const projected=forecasts(subscriptions,month+"-01",last).filter(row=>row.payment?.state!=="skipped");
@@ -148,19 +147,8 @@ export function financeStatistics(month:string, monthly:Monthly[], transfers:Tra
   const subEstimate=(row:typeof projected[number])=>({amount:row.amount,min:null,max:null});
   const planned = [...rows.filter(row=>!represented.has(row.ruleId)).map(expected),...projected.map(subEstimate)];
   const remaining = [...rows.filter(row=>row.paidOn===null && !represented.has(row.ruleId)).map(row=>outstanding(row,utility)),...outstandingSubscriptions.map(subEstimate)];
-  const subscriptionCost=add(postedExpenses(subscriptions,month).map(row=>row.amount));
-  const paid = monthly.filter(row=>row.paidOn?.slice(0,7)===month && row.paidAmount!==null);
-  const flow = (purpose:Purpose)=>add([
-    ...paid.filter(row=>row.purpose===purpose).map(row=>row.paidAmount!),
-    ...transfers.filter(row=>row.purpose===purpose && row.date.startsWith(month)).map(row=>row.amount),
-    ...(purpose==="consumption" ? records.filter(row=>row.group==="지출").map(row=>row.amount) : []),
-  ]);
-  const ownExpenses=flow("consumption"), savings=flow("savings"), investment=flow("investment");
-  const consumption=add([ownExpenses,settlement.consumption,baseballCost,subscriptionCost]);
-  const income=add(records.filter(row=>row.group==="수입").map(row=>row.amount));
-  const outflow=add([ownExpenses,savings,investment,settlement.outflow,subscriptionCost,...baseballRows.map(row=>row.cash)]);
-  return {planned:estimateTotals(planned),remaining:estimateTotals(remaining),paid:add(paid.map(row=>row.paidAmount!)),
-    consumption,savings,investment,income,outflow,refunds:settlement.refunds,balance:add([income,settlement.refunds,-outflow])};
+  const actual=actualTotals(actualFlows(monthly,transfers,ledger,settlements,baseball,subscriptions,opening,accounts).filter(row=>row.date.startsWith(month)));
+  return {planned:estimateTotals(planned),remaining:estimateTotals(remaining),...actual};
 }
 
 export function readPeriod(start:string,end:string) {

@@ -116,14 +116,16 @@ export function linkedError(cases:Settlements,ledger:Entry[]) {
   const byId = new Map(ledger.map(row=>[row.id,row]));
   const used = new Set<string>();
   const links = cases.flatMap(item=>[
-    ...[...item.payments,...item.debits].map(row=>({row,group:"지출"})),
-    ...item.receipts.map(row=>({row,group:"수입"})),
+    ...item.payments.map(row=>({row,group:"지출",debit:false})),
+    ...item.debits.map(row=>({row,group:"지출",debit:true})),
+    ...item.receipts.map(row=>({row,group:"수입",debit:false})),
   ]);
-  for (const {row,group} of links) {
+  for (const {row,group,debit} of links) {
     if (!row.entryId) continue;
     const entry = byId.get(row.entryId);
     if (used.has(row.entryId)) return "하나의 거래는 한 결제·출금·입금에만 연결할 수 있습니다.";
-    if (!entry || entry.group!==group || entry.amount!==row.amount || entry.date!==row.date) {
+    const role=entry?.ledger?.role ?? "ordinary";
+    if (!entry || (role!=="ordinary" && !(debit && role==="cardSettlement")) || entry.group!==group || entry.amount!==row.amount || entry.date!==row.date) {
       return "연결된 거래의 금액·날짜·분류는 정산·대납에서 연결을 해제한 뒤 변경할 수 있습니다.";
     }
     used.add(row.entryId);

@@ -252,3 +252,27 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 }
 .kr-calendar .kr-calendar-holiday {min-width:0;max-width:100%}
 .kr-calendar .kr-calendar-list-holiday {color:var(--kr-holiday);background:var(--kr-holiday-bg)}
+
+.ledger-filters input,.ledger-filters select {width:100%;min-width:0}
+.ledger-filters {margin-bottom:16px}
+.ledger-table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:.9rem}
+.ledger-table th,.ledger-table td {padding:9px 5px;text-align:start;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.ledger-table th:nth-child(2) {width:17%}
+.ledger-table th:nth-child(9) {width:16%}
+.ledger-table small,.ledger-breakdown small {display:block;color:var(--muted)}
+.ledger-category {margin-top:14px}
+.ledger-category-item {padding:8px 0;border-top:1px solid var(--line)}
+.ledger-category-item summary {cursor:pointer}
+.ledger-breakdown {display:grid;gap:11px}
+.ledger-breakdown li {min-width:0;overflow-wrap:anywhere}
+.ledger-breakdown progress {width:100%;accent-color:var(--accent)}
+.ledger-trend {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media (max-width:920px) {
+  .ledger-table,.ledger-table tbody {display:block}
+  .ledger-table thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .ledger-table tbody tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .ledger-table tbody tr > * {display:block;padding:2px 0;border:0;min-width:0}
+  .ledger-table tbody th:nth-child(2) {width:auto;grid-column:1/-1;grid-row:1}
+  .ledger-table tbody td[data-label]::before {content:attr(data-label);display:block;color:var(--muted);font-size:.75rem}
+  .ledger-table tbody td:last-child {grid-column:1/-1}
+}

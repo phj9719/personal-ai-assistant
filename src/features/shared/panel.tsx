@@ -8,8 +8,8 @@ export const field=(data:FormData,key:string)=>String(data.get(key) ?? "").trim(
 export const num=(data:FormData,key:string)=>field(data,key)==="" ? null : Number(field(data,key).replace(/[,\s]/g,""));
 export const options=(values:Record<string,string>)=>Object.entries(values).map(([key,label])=><option key={key} value={key}>{label}</option>);
 export const wonText=(value:number|null)=>value===null ? "미확인" : new Intl.NumberFormat("ko-KR").format(Math.round(value))+"원";
-export const download=(data:unknown,name:string)=>{
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+export const download=(data:unknown,name:string,mime?:string)=>{
+  const url=URL.createObjectURL(new Blob([mime && typeof data==="string" ? data : JSON.stringify(data,null,2)],{type:mime ?? "application/json"}));
   const link=document.createElement("a");link.href=url;link.download=name;link.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 };

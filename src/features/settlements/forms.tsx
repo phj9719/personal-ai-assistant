@@ -35,9 +35,11 @@ function PaymentEditor({rows,ledger,accounts,debit,onChange}:{
     {rows.map((row,index)=><div key={row.id} className="settlement-inline">
       <label>기존 지출 연결<select value={row.entryId ?? ""} onChange={event=>{
         const entry = ledger.find(entry=>entry.id===event.target.value);
-        if (entry) change(index,{entryId:entry.id,title:entry.title,date:entry.date,amount:entry.amount});
+        if (entry) change(index,{entryId:entry.id,title:entry.title,date:entry.date,amount:entry.amount,
+          method:entry.ledger?.method==="card" ? "card" : entry.ledger ? "transfer" : row.method});
         else change(index,{entryId:null});
-      }}><option value="">직접 기록</option>{ledger.filter(entry=>entry.group==="지출" && Number.isInteger(entry.amount) && entry.amount>0)
+      }}><option value="">직접 기록</option>{ledger.filter(entry=>entry.group==="지출" && Number.isInteger(entry.amount) && entry.amount>0 &&
+        (!entry.ledger || entry.ledger.role==="ordinary" || (debit && entry.ledger.role==="cardSettlement")))
         .map(entry=><option key={entry.id} value={entry.id}>{entry.date} · {entry.title} · {won(entry.amount)}</option>)}</select></label>
       <label>내역<input value={row.title} onChange={event=>change(index,{title:event.target.value})} maxLength={100} required/></label>
       <label>{debit ? "출금일" : "결제일"}<input type="date" readOnly={!!row.entryId} value={row.date} onChange={event=>change(index,{date:event.target.value})} required/></label>
@@ -180,7 +182,7 @@ export function ReceiptForm({personId,initial,today,accounts,ledger,onSave,onClo
         const entry=ledger.find(row=>row.id===event.target.value);
         setEntryId(event.target.value);
         if (entry) {setDate(entry.date);setAmount(String(entry.amount));}
-      }}><option value="">직접 기록</option>{ledger.filter(row=>row.group==="수입" && Number.isInteger(row.amount) && row.amount>0)
+      }}><option value="">직접 기록</option>{ledger.filter(row=>row.group==="수입" && Number.isInteger(row.amount) && row.amount>0 && (!row.ledger || row.ledger.role==="ordinary"))
         .map(row=><option key={row.id} value={row.id}>{row.date} · {row.title} · {won(row.amount)}</option>)}</select></label>
       {linked && <p className="muted">연결된 입금의 날짜와 금액은 가계부 원본을 따릅니다. 다른 거래를 선택하거나 연결을 해제하면 변경할 수 있습니다.</p>}
       {initial?.entryId && initial.entryId!==entryId && <p className="muted">연결을 바꾸면 기존 가계부 원본 거래는 유지되며 수입으로 다시 집계됩니다.</p>}

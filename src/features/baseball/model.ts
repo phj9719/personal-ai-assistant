@@ -105,7 +105,7 @@ export function baseballLinks(data:Baseball,ledger:Entry[],settlements:Settlemen
     if (ticket.entryId) {
       const entry=ledgerById.get(ticket.entryId);
       if (used.has(ticket.entryId) || settled.has(ticket.entryId)) return "같은 거래가 다른 티켓이나 정산에 연결되어 있습니다.";
-      if (!entry || entry.group!=="지출" || net!==entry.amount || (ticket.own!==null && ticket.own!==net)) {
+      if (!entry || (entry.ledger && entry.ledger.role!=="ordinary") || entry.group!=="지출" || net!==entry.amount || (ticket.own!==null && ticket.own!==net)) {
         return "가계부 연결은 결제 순액과 같은 일반 지출만 가능합니다. 분담금이 있으면 정산에 연결해 주세요.";
       }
       used.add(ticket.entryId);
@@ -195,16 +195,16 @@ export function actualCost(game:Game,rows:Ticket[],settlements:Settlements) {
 }
 export function baseballExpenses(data:Baseball,month:string,settlements:Settlements,ledger:{id?:string}[]) {
   const index=groupTickets(data.tickets);
-  const expenses:{amount:number;cash:number;account:string}[]=[];
+  const expenses:{amount:number;cash:number;account:string;accountName?:string;date:string}[]=[];
   const ids=new Set(ledger.map(row=>row.id));
   for (const game of data.games) {
     const rows=index.get(game.id) ?? [];
-    if (!rows.some(row=>(row.status==="booked" || row.bookedAt) && ticketOwn(row,settlements)!==null) && game.visit==="yes" && game.date.startsWith(month) && game.cost!==null) expenses.push({amount:game.cost,cash:game.cost,account:"야구 · 이전 기록"});
+    if (!rows.some(row=>(row.status==="booked" || row.bookedAt) && ticketOwn(row,settlements)!==null) && game.visit==="yes" && game.date.startsWith(month) && game.cost!==null) expenses.push({date:game.date,amount:game.cost,cash:game.cost,account:"야구 · 이전 기록"});
     for (const row of rows) {
       const date=row.bookedAt ?? (row.status==="booked" ? game.date : "");
       const amount=ticketOwn(row,settlements);
       if (!date.startsWith(month) || amount===null || row.caseId || (row.entryId && ids.has(row.entryId))) continue;
-      expenses.push({amount,cash:ticketCost(row) ?? amount,account:"야구 · "+(row.account || "결제수단 미지정")});
+      expenses.push({date:date.slice(0,10),amount,cash:ticketCost(row) ?? amount,accountName:row.account,account:"야구 · "+(row.account || "결제수단 미지정")});
     }
   }
   return expenses;

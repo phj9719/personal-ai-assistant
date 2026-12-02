@@ -1,3 +1,5 @@
+import {defaultCategories,ledgerReferenceError} from "../features/finance/ledger/model";
+import {financeLinkError} from "../features/finance/ledger/flows";
 import {accountLifecycleError} from "../features/finance/account-management";
 import {validateMonthlyDeletion,type MonthlyDeletion} from "../features/finance/monthly-deletion";
 import {needsResidenceConfirmation,type UtilityState} from "../features/utilities/model";
@@ -84,5 +86,12 @@ function guardWorkspace(current:Documents,changes:[Domain,unknown][],monthlyDele
     const lifecycleIssue = accountLifecycleError(finance,get("finance"),previous,get("subscriptions"));
     if (lifecycleIssue) return lifecycleIssue;
   }
+  const ledger = get("records").finance;
+  const finance = get("finance");
+  const oldLedger = (current.records?.value as WorkspaceData["records"]|undefined)?.finance ?? [];
+  const ledgerIssue = ledgerReferenceError(ledger,oldLedger,finance.accounts,finance.categories ?? defaultCategories,importing) ||
+    financeLinkError(finance,ledger,get("settlements"),get("baseball"),get("subscriptions"),
+      importing ? finance : (current.finance?.value ?? emptyData.finance) as WorkspaceData["finance"]);
+  if (ledgerIssue) return ledgerIssue;
   return subscriptionHistoryError(previous,get("subscriptions")) || subscriptionLinks(get("subscriptions"),get("records").finance,get("finance"),get("settlements"),get("baseball"));
 }

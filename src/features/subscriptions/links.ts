@@ -25,7 +25,7 @@ export function subscriptionLinks(data:Subscriptions,ledger:Entry[],finance:Fina
     if (row.accountId && !accounts.has(row.accountId)) return "결제 이력에 연결된 결제수단을 찾을 수 없습니다.";
     if (row.entryId) {
       const entry=records.get(row.entryId);
-      if (!entry || entry.group!=="지출" || reserved.has(row.entryId) || entry.date!==row.paidOn || entry.amount!==paidWon(row)) {
+      if (!entry || (entry.ledger && entry.ledger.role!=="ordinary") || entry.group!=="지출" || reserved.has(row.entryId) || entry.date!==row.paidOn || entry.amount!==paidWon(row)) {
         return "같은 날짜와 원화 금액의 미연결 지출만 구독 결제에 연결할 수 있습니다.";
       }
       reserved.add(row.entryId);

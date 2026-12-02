@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { conflictingPayments, paymentMatches } from "./account-management";
+import type { Entry } from "../modules";
+import { normalLedgerEntry } from "./ledger/model";
 import { parseNumber, validDate } from "../utilities/model";
 import {
   accountDetails, accountLabel, accountTextLimit, methods, modes, purposes, schedules, links, validateRule, readPeriod,
@@ -87,8 +89,10 @@ export function RuleForm({rule,rules,accounts,today,onSave,onClose}:{rule?:Rule;
   </FormDialog>;
 }
 
-export function MonthlyForm({row,accounts,today,onSave,onClose}:{row:Monthly;accounts:Account[];today:string;onSave:(row:Monthly)=>void;onClose:()=>void}) {
+export function MonthlyForm({row,accounts,today,ledger=[],quoted,onSave,onClose}:{row:Monthly;accounts:Account[];today:string;ledger?:Entry[];quoted?:number|null;onSave:(row:Monthly)=>void;onClose:()=>void}) {
   const [paid,setPaid] = useState(row.paidOn!==null);
+  const [entryId,setEntryId] = useState(row.entryId ?? "");
+  const linked = ledger.find(item=>item.id===entryId);
   return <FormDialog title={row.title+" 납부 내역"} onClose={onClose} onSubmit={data=>{
     const paidOn = paid ? field(data,"paidOn") : null;
     const paidAmount = paid ? currency(data,"paidAmount") : null;
@@ -96,7 +100,7 @@ export function MonthlyForm({row,accounts,today,onSave,onClose}:{row:Monthly;acc
     const periodStart = row.quote.mode==="daily" ? field(data,"periodStart") : row.periodStart;
     const periodEnd = row.quote.mode==="daily" ? field(data,"periodEnd") : row.periodEnd;
     if (row.quote.mode==="daily" && !readPeriod(periodStart,periodEnd)) throw new Error("이자 계산 기간을 확인해 주세요. 시작일과 종료일을 포함해 최대 366일입니다.");
-    onSave({...row,periodStart,periodEnd,paidOn,paidAmount,payment:paymentFrom(data,accounts,row.payment,paid && row.paidOn!==null)});
+    onSave({...row,periodStart,periodEnd,paidOn,paidAmount,entryId:paid ? entryId || null : null,payment:paymentFrom(data,accounts,row.payment,paid && row.paidOn!==null)});
   }}>
     {row.quote.mode==="daily" && <>
       <label>이자 계산 시작일<input name="periodStart" type="date" defaultValue={row.periodStart} required/></label>
@@ -105,16 +109,20 @@ export function MonthlyForm({row,accounts,today,onSave,onClose}:{row:Monthly;acc
     <PaymentFields accounts={accounts} payment={row.payment} historical={paid && row.paidOn!==null}/>
     <label><input type="checkbox" checked={paid} onChange={event=>setPaid(event.target.checked)}/>납부 완료</label>
     {paid && <>
-      <label>실제 납부일<input name="paidOn" type="date" defaultValue={row.paidOn ?? today} required/></label>
-      <label>실제 납부 금액 (원)<input name="paidAmount" inputMode="decimal" defaultValue={row.paidAmount ?? ""} required/></label>
+      {row.purpose==="consumption" && <label>기존 가계부 거래<select value={entryId} onChange={event=>setEntryId(event.target.value)}>
+        <option value="">납부 내역만 기록</option>{ledger.filter(item=>item.group==="지출" && normalLedgerEntry(item)).map(item=>
+          <option key={item.id} value={item.id}>{item.date} · {item.title} · {item.amount.toLocaleString("ko-KR")}원</option>)}
+      </select></label>}
+      <label>실제 납부일<input key={"date:"+entryId} name="paidOn" type="date" defaultValue={linked?.date ?? row.paidOn ?? today} readOnly={!!linked} required/></label>
+      <label>실제 납부 금액 (원)<input key={"amount:"+entryId} name="paidAmount" inputMode="decimal" defaultValue={linked?.amount ?? row.paidAmount ?? quoted ?? ""} readOnly={!!linked} required/></label>
     </>}
   </FormDialog>;
 }
 
-export function AccountForm({account,finance,onSave,onClose}:{account?:Account;finance:FinanceState;
+export function AccountForm({account,finance,onSave,onClose,initialKind}:{account?:Account;finance:FinanceState;initialKind?:Account["kind"];
   onSave:(account:Account,method:Method)=>Promise<boolean>;onClose:()=>void;
 }) {
-  const [kind,setKind] = useState<Account["kind"]>(account?.kind ?? "bank");
+  const [kind,setKind] = useState<Account["kind"]>(account?.kind ?? initialKind ?? "bank");
   const conflicts = account && account.kind!==kind ? conflictingPayments(finance,{...account,kind}) : [];
   return <FormDialog title={account ? "결제수단 수정" : "결제수단 등록"} onClose={onClose} onSubmit={async data=>{
     const parsed = accountDetails.safeParse({name:field(data,"name"),institution:field(data,"institution"),kind:field(data,"kind")});

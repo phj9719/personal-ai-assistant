@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { RecordsView } from "@/components/records-view";
+import { LedgerView } from "./ledger/view";
+import {OpeningView} from "./opening/view";
+import { LedgerStatistics } from "./ledger/statistics";
+import {fixedLinkError,reservedEntries} from "./ledger/flows";
+import {defaultCategories,type LedgerFilters} from "./ledger/model";
 import type { Records } from "../modules";
 import { validMonth, type UtilityState } from "../utilities/model";
 import { monthlyDeletionBlock, monthlyDeletionTargets, monthlyKey, type MonthlyDeletion } from "./monthly-deletion";
@@ -14,12 +18,12 @@ import {
 } from "./model";
 
 import {SubscriptionsView} from "../subscriptions/view";
-import {forecasts,paidWon,postedExpenses,type Subscriptions} from "../subscriptions/model";
-import {baseballExpenses,type Baseball} from "../baseball/model";
+import {forecasts,paidWon,type Subscriptions} from "../subscriptions/model";
+import {type Baseball} from "../baseball/model";
 import {SettlementsView} from "../settlements/view";
-import {cashPayments,linkedIds,type Settlements} from "../settlements/model";
+import {type Settlements} from "../settlements/model";
 
-const tabs = ["수입·지출 내역","고정 지출 관리","저축 및 투자","결제수단 관리","월별 통계","정산·대납 관리","구독 서비스 관리"];
+const tabs = ["수입·지출 내역","고정 지출 관리","저축 및 투자","결제수단 관리","월별 통계","정산·대납 관리","구독 서비스 관리","기초 재무 내역"];
 const currency = new Intl.NumberFormat("ko-KR",{maximumFractionDigits:2});
 const money = (amount:number|null)=>amount===null ? "미확인" : currency.format(amount)+"원";
 const estimate = ({amount,min,max}:ReturnType<typeof expected>)=>amount!==null ? money(amount) :
@@ -58,30 +62,11 @@ function MonthlyList({rows,accounts,utilities,onEdit,onDelete}:{rows:Monthly[];a
   </li>)}</ul> : <p className="empty">생성된 월별 내역이 없습니다.</p>}</>;
 }
 
-function MonthlyStatistics({month,monthly,transfers,records,accounts,utilities,settlements,baseball,subscriptions}:{
-  month:string;monthly:Monthly[];transfers:Transfer[];records:Records;accounts:Account[];utilities:UtilityState;settlements:Settlements;baseball:Baseball;subscriptions:Subscriptions;
+function MonthlyStatistics({month,state,records,utilities,settlements,baseball,subscriptions}:{
+  month:string;state:FinanceState;records:Records;utilities:UtilityState;settlements:Settlements;baseball:Baseball;subscriptions:Subscriptions;
 }) {
-  const stats = financeStatistics(month,monthly,transfers,records.finance,utilities,settlements,baseball,subscriptions);
-  const linked = linkedIds(settlements);
-  const payments = new Map<string,number>();
-  function addPayment(payment:Payment|null,amount:number) {
-    const name = payment ? paymentLabel(payment,accounts) : "결제수단 미지정 · 일반 거래";
-    payments.set(name,((payments.get(name) ?? 0)+Math.round(amount*100)));
-  }
-  monthly.filter(row=>row.paidOn?.slice(0,7)===month && row.paidAmount!==null).forEach(row=>addPayment(row.payment,row.paidAmount!));
-  transfers.filter(row=>row.date.startsWith(month)).forEach(row=>addPayment(row.payment,row.amount));
-  records.finance.filter(row=>row.group==="지출" && row.date.startsWith(month) && !linked.has(row.id)).forEach(row=>addPayment(null,row.amount));
-  for (const row of cashPayments(settlements,month)) {
-    const label = row.account ? "정산·대납 · "+row.account : "정산·대납 · 결제수단 미지정";
-    payments.set(label,(payments.get(label) ?? 0)+row.amount*100);
-  }
-  for (const row of baseballExpenses(baseball,month,settlements,records.finance)) {
-    payments.set(row.account,(payments.get(row.account) ?? 0)+row.cash*100);
-  }
-  for (const {row,amount} of postedExpenses(subscriptions,month)) {
-    const name="구독 · "+accountLabel(accounts.find(account=>account.id===row.accountId));
-    payments.set(name,(payments.get(name) ?? 0)+Math.round(amount*100));
-  }
+  const {monthly,transfers,opening}=state;
+  const stats = financeStatistics(month,monthly,transfers,records.finance,utilities,settlements,baseball,subscriptions,opening,state.accounts);
   const dates = new Map<string,ReturnType<typeof expected>[]>();
   const [year,part]=month.split("-").map(Number);
   const upcoming=forecasts(subscriptions,month+"-01",month+"-"+new Date(Date.UTC(year,part,0)).getUTCDate());
@@ -98,27 +83,20 @@ function MonthlyStatistics({month,monthly,transfers,records,accounts,utilities,s
   return <>
     <StatCards items={[
       ["예상 고정 지출",estimateTotal(stats.planned)],["실제 고정 지출 납부액",money(stats.paid)],
-      ["남은 납부 예정액",estimateTotal(stats.remaining)],["일반 소비",money(stats.consumption)],
-      ["저축",money(stats.savings)],["투자",money(stats.investment)],["전체 자금 유출",money(stats.outflow)],
-      ["월 수입",money(stats.income)],["정산·대납 회수금",money(stats.refunds)],["월 수입 대비 남은 자금",money(stats.balance)],
+      ["남은 납부 예정액",estimateTotal(stats.remaining)],
     ]}/>
-    <p className="muted finance-stat-note">예정액은 청구월, 실제 지출은 납부일 기준입니다. 남은 자금은 월 수입과 정산·대납 회수금에서 실제 자금 유출을 뺀 금액입니다.</p>
-    <div className="finance-breakdown">
-      <section className="panel"><h2>결제수단별 실제 유출</h2>
-        {payments.size ? <ul className="rows">{[...payments].map(([name,cents])=><li key={name}><span>{name}</span><strong>{money(cents/100)}</strong></li>)}</ul> : <p className="empty">실제 유출 내역이 없습니다.</p>}
-      </section>
+    <p className="muted finance-stat-note">예정액은 청구월, 실제 납부액은 납부일 기준입니다.</p>
       <section className="panel"><h2>결제일별 남은 예정액</h2>
         {dates.size ? <ul className="rows">{[...dates].sort(([a],[b])=>a.localeCompare(b)).map(([date,amounts])=><li key={date}><span>{date}</span><strong>{estimateTotal(estimateTotals(amounts))}</strong></li>)}</ul> : <p className="empty">남은 예정 내역이 없습니다.</p>}
       </section>
-    </div>
   </>;
 }
 
 type Editor = {kind:"rule";rule?:Rule} | {kind:"account";account?:Account} | {kind:"transfer";transfer?:Transfer} | {kind:"monthly";row:Monthly};
 type Removal = {kind:"rule"|"account"|"transfer";id:string};
 
-export function FinanceView({state,save,records,updateRecords,utilities,today,theme,settlements,saveSettlements,baseball,subscriptions,saveSubscriptions,initialTab}:{initialTab?:number;
-  subscriptions:Subscriptions;saveSubscriptions:(state:Subscriptions)=>Promise<boolean>;state:FinanceState;save:(state:FinanceState,deletion?:MonthlyDeletion)=>Promise<boolean>;baseball:Baseball;settlements:Settlements;saveSettlements:(value:Settlements)=>Promise<boolean>;records:Records;updateRecords:(records:Records)=>Promise<boolean>; utilities:UtilityState; today:string; theme:"light"|"dark";
+export function FinanceView({state,save,records,updateRecords,utilities,today,settlements,saveSettlements,baseball,subscriptions,saveSubscriptions,initialTab}:{initialTab?:number;
+  subscriptions:Subscriptions;saveSubscriptions:(state:Subscriptions)=>Promise<boolean>;state:FinanceState;save:(state:FinanceState,deletion?:MonthlyDeletion)=>Promise<boolean>;baseball:Baseball;settlements:Settlements;saveSettlements:(value:Settlements)=>Promise<boolean>;records:Records;updateRecords:(records:Records)=>Promise<boolean>; utilities:UtilityState; today:string;
 }) {
   const [tab,setTab] = useState(initialTab ?? 0);
   const [month,setMonth] = useState(today.slice(0,7));
@@ -126,7 +104,7 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
   const [removing,setRemoving] = useState<Removal|null>(null);
   const [removingMonthly,setRemovingMonthly] = useState<MonthlyDeletion|null>(null);
   const removedAccount = removing?.kind==="account" ? state.accounts.find(row=>row.id===removing.id) : undefined;
-  const usage = removedAccount ? accountUsage(state,subscriptions,removedAccount.id) : undefined;
+  const usage = removedAccount ? accountUsage(state,subscriptions,removedAccount.id,records.finance) : undefined;
   const [status,setStatus] = useState("");
   const rows = state.monthly.filter(row=>row.month===month);
   const bulkTarget:MonthlyDeletion = {mode:"unpaid",month};
@@ -137,7 +115,10 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
   const block = single ? monthlyDeletionBlock(single,subscriptions) : "";
   const transfers = state.transfers.filter(row=>row.date.startsWith(month));
   const settledSaving = state.monthly.filter(row=>row.purpose!=="consumption" && row.paidOn?.slice(0,7)===month);
+  const [drilldown,setDrilldown] = useState<LedgerFilters|undefined>();
   const close = ()=>setEditing(null);
+  const reserved=reservedEntries(settlements,baseball,subscriptions,state.monthly,state.opening);
+  const categories=state.categories ?? defaultCategories;
 
   return <>
     <div className="finance-tabs" role="tablist" aria-label="가계부">
@@ -155,14 +136,19 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
     </div>
     <section role="tabpanel" id="finance-panel" aria-labelledby={"finance-tab-"+tab}>
       {tab===0 ? <>
-        <RecordsView module="finance" records={records} today={today} theme={theme} onChange={updateRecords} linked={new Set([...linkedIds(settlements),...baseball.tickets.flatMap(row=>row.entryId ? [row.entryId] : []),...subscriptions.payments.flatMap(row=>row.entryId ? [row.entryId] : [])])}/>
+        <LedgerView rows={records.finance} accounts={state.accounts} categories={categories} today={today} locked={reserved}
+          initialFilters={drilldown} save={finance=>updateRecords({...records,finance})}
+          saveCategories={categories=>save({...state,categories})} finance={state}
+          saveAccount={(account,method)=>save(changeAccount(state,account,method))}/>
         {subscriptions.payments.some(row=>row.posted) && <section className="panel"><h2>구독에서 확정한 지출</h2><ul className="rows">{subscriptions.payments.filter(row=>row.posted)
           .sort((a,b)=>(b.paidOn ?? "").localeCompare(a.paidOn ?? "")).map(row=><li key={row.id}><span>{row.paidOn} · {subscriptions.services.find(item=>item.id===row.serviceId)?.title}</span>
             <strong>{money(paidWon(row))}</strong></li>)}</ul></section>}
         <p className="muted">이 탭에는 원본 거래금액이 표시됩니다. 본인 소비와 실제 자금 유출은 월별 통계에서 확인할 수 있습니다.</p>
       </> : tab===5 ? <SettlementsView cases={settlements} save={saveSettlements} ledger={records.finance}
         accounts={accountSuggestions(state.accounts)} today={today}/> : tab===6 ? <SubscriptionsView data={subscriptions} save={saveSubscriptions} finance={state}
-          ledger={records.finance} settlements={settlements} baseball={baseball} today={today}/> : <>
+          ledger={records.finance} settlements={settlements} baseball={baseball} today={today}/> : tab===7 ?
+          <OpeningView state={state} ledger={records.finance} settlements={settlements} baseball={baseball} subscriptions={subscriptions}
+            utilities={utilities} today={today} save={save} onSettlements={()=>setTab(5)}/> : <>
         <div className="page-title finance-title">
           <h1>{tabs[tab]}</h1>
           {tab!==3 && <label>조회 월<input aria-label="조회 월" type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>}
@@ -221,8 +207,11 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
             </li>;
           })}</ul>
         </section>}
-        {tab===4 && (validMonth(month) ? <MonthlyStatistics month={month} monthly={state.monthly} transfers={state.transfers} records={records} accounts={state.accounts} utilities={utilities} settlements={settlements} baseball={baseball} subscriptions={subscriptions}/> :
-          <p className="empty">조회 월을 선택해 주세요.</p>)}
+        {tab===4 && <>
+          <LedgerStatistics state={state} ledger={records.finance} settlements={settlements} baseball={baseball} subscriptions={subscriptions}
+            month={month} onDrilldown={filters=>{setDrilldown(filters);setTab(0);}}/>
+          {validMonth(month) && <MonthlyStatistics month={month} state={state} records={records} utilities={utilities} settlements={settlements} baseball={baseball} subscriptions={subscriptions}/>}
+        </>}
       </>}
     </section>
     {editing?.kind==="rule" && <RuleForm rule={editing.rule} rules={state.rules} accounts={state.accounts} today={today} onClose={close} onSave={async rule=>{
@@ -236,8 +225,13 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,th
     {editing?.kind==="transfer" && <TransferForm transfer={editing.transfer} today={today} accounts={state.accounts} onClose={close} onSave={async transfer=>{
       if (await save({...state,transfers:replace(state.transfers,transfer)})) {setMonth(transfer.date.slice(0,7));close();}
     }}/>}
-    {editing?.kind==="monthly" && <MonthlyForm row={editing.row} accounts={state.accounts} today={today} onClose={close} onSave={async row=>{
-      if (await save({...state,monthly:state.monthly.map(item=>item.ruleId===row.ruleId && item.month===row.month ? row : item)})) close();
+    {editing?.kind==="monthly" && <MonthlyForm row={editing.row} accounts={state.accounts} today={today} quoted={invoice(editing.row,utilities)}
+      ledger={records.finance.filter(item=>!reserved.has(item.id) || item.id===editing.row.entryId)}
+      onClose={close} onSave={async row=>{
+      const next={...state,monthly:state.monthly.map(item=>item.ruleId===row.ruleId && item.month===row.month ? row : item)};
+      const issue=fixedLinkError(next,records.finance,settlements,baseball,subscriptions);
+      if (issue) throw new Error(issue);
+      if (await save(next)) close();
     }}/>}
     {removingMonthly && <dialog ref={node=>{if (node && !node.open) node.showModal();}} onCancel={()=>setRemovingMonthly(null)} className="dialog" aria-labelledby="monthly-remove-title">
       <h2 id="monthly-remove-title">{removingMonthly.mode==="unpaid" ? "이달 예정 내역 삭제" : "월별 내역 삭제"}</h2>

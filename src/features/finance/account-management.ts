@@ -1,3 +1,4 @@
+import type {Entry} from "../modules.ts";
 import type {Subscriptions} from "../subscriptions/model.ts";
 import {monthlyKey} from "./monthly-deletion.ts";
 import type {Account,FinanceState,Method,Payment} from "./model.ts";
@@ -34,14 +35,17 @@ function references(finance:FinanceState,subscriptions:Subscriptions) {
     ...finance.rules.map(row=>({id:row.payment.accountId,key:"rule:"+row.id,live:!row.archived,label:"고정 지출 설정 · "+row.title})),
     ...finance.monthly.map(row=>({id:row.payment.accountId,key:"monthly:"+monthlyKey(row),live:row.paidOn===null,label:"월별 예정 내역 · "+row.month+" · "+row.title})),
     ...finance.transfers.map(row=>({id:row.payment.accountId,key:"transfer:"+row.id,live:false,label:row.title})),
+    ...(finance.opening?.assets ?? []).map(row=>({id:row.accountId,key:"opening-asset:"+row.id,live:false,label:row.title})),
+    ...(finance.opening?.cards ?? []).map(row=>({id:row.accountId,key:"opening-card:"+row.id,live:false,label:row.title})),
+    ...(finance.opening?.history ?? []).filter(row=>row.dimension==="account").map(row=>({id:row.reference,key:"opening-history:"+row.id,live:false,label:"이전 누적 금액"})),
     ...subscriptions.services.map(row=>({id:row.accountId,key:"service:"+row.id,live:row.status!=="ended",label:"구독 서비스 · "+row.title})),
     ...subscriptions.payments.map(row=>({id:row.accountId,key:"payment:"+row.id,live:row.state==="pending",label:"구독 예정 결제 · "+row.due+" · "+services.get(row.serviceId)})),
   ];
 }
 
-export function accountUsage(finance:FinanceState,subscriptions:Subscriptions,id:string) {
+export function accountUsage(finance:FinanceState,subscriptions:Subscriptions,id:string,ledger:Entry[]=[]) {
   const linked = references(finance,subscriptions).filter(row=>row.id===id);
-  return {live:linked.filter(row=>row.live).map(row=>row.label),history:linked.filter(row=>!row.live).length};
+  return {live:linked.filter(row=>row.live).map(row=>row.label),history:linked.filter(row=>!row.live).length+ledger.filter(row=>row.ledger?.accountId===id).length};
 }
 
 export function accountLifecycleError(before:FinanceState,next:FinanceState,oldSubscriptions:Subscriptions,subscriptions:Subscriptions) {

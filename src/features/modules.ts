@@ -1,3 +1,4 @@
+import type {LedgerDetails} from "./finance/ledger/model.ts";
 export const modules = {
   schedule: { title: "일정", description: "회의, 약속, 개인 일정을 관리하세요.", groups: ["개인", "업무"], unit: "" },
   tasks: { title: "할 일", description: "마감일과 진행 상태를 확인하세요.", groups: ["예정", "진행 중", "완료"], unit: "" },
@@ -10,7 +11,7 @@ export const modules = {
 } as const;
 
 export type ModuleKey = keyof typeof modules;
-export type Entry = { completed?:boolean; completedOn?:string; id: string; title: string; group: string; date: string; amount: number; detail: string };
+export type Entry = { ledger?:LedgerDetails; completed?:boolean; completedOn?:string; id: string; title: string; group: string; date: string; amount: number; detail: string };
 export type Records = Record<ModuleKey, Entry[]>;
 
 export function seoulDate(now = new Date()) {

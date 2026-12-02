@@ -8,7 +8,7 @@ import { sampleRecords } from "@/features/modules";
 import { RecordsView, Summary } from "./records-view";
 import { Chat } from "./chat";
 import { accountSuggestions, financeStatistics, initialFinance } from "@/features/finance/model";
-import {receivableStats} from "@/features/settlements/model";
+import {linkedError,receivableStats} from "@/features/settlements/model";
 import {BaseballView,TeamSetting} from "@/features/baseball/view";
 import {BaseballHighlights} from "@/features/baseball/panels";
 import {baseballLinks,baseballStats,calendarEvents,initialBaseball} from "@/features/baseball/model";
@@ -16,6 +16,8 @@ import {LifeView,lifeColor} from "@/features/life/view";
 import {initialLife} from "@/features/life/model";
 import {initialSubscriptions,moveDays,subscriptionEvents} from "@/features/subscriptions/model";
 import {subscriptionLinks} from "@/features/subscriptions/links";
+import {financeLinkError} from "@/features/finance/ledger/flows";
+import {defaultCategories,ledgerReferenceError} from "@/features/finance/ledger/model";
 import { FinanceView } from "@/features/finance/view";
 import { UtilitiesView } from "@/features/utilities/view";
 import { comparison, sampleUtilities } from "@/features/utilities/model";
@@ -40,7 +42,7 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
   const [expanded, setExpanded] = useState(false);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const consumption = screen === "dashboard" || screen === "analytics"
-    ? financeStatistics(today.slice(0,7),finance.monthly,finance.transfers,records.finance,utilities,settlements,baseball,subscriptions).consumption : undefined;
+    ? financeStatistics(today.slice(0,7),finance.monthly,finance.transfers,records.finance,utilities,settlements,baseball,subscriptions,finance.opening,finance.accounts).consumption : undefined;
   const monthlyBaseball = screen==="analytics" ? baseballStats(baseball.games.filter(row=>row.date.startsWith(today.slice(0,7))),baseball.tickets,baseball.team,settlements) : null;
   const events=screen==="schedule" || screen==="dashboard" ? subscriptionEvents(subscriptions,today) : [];
   const noticeEvents=screen==="dashboard" ? events.filter(row=>row.reminders.some(days=>moveDays(row.date,-days)<=today)) : [];
@@ -75,12 +77,12 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
           </> :
           screen === "utilities" ? <UtilitiesView state={utilities} save={saveUtilities} today={today} legacy={records.utilities}/> :
           screen === "life" ? <LifeView key={initialLifeDay} initialDay={initialLifeDay} data={life} save={saveLife} records={records} baseball={baseball} today={today} theme={theme} showHolidays={calendar.showHolidays}/> :
-          screen === "baseball" ? <BaseballView key={initialGame} data={baseball} save={async next=>guard(subscriptionLinks(subscriptions,records.finance,finance,settlements,next)) && await saveBaseball(next)} ledger={records.finance} settlements={settlements}
+          screen === "baseball" ? <BaseballView key={initialGame} data={baseball} save={async next=>guard(baseballLinks(next,records.finance,settlements) || subscriptionLinks(subscriptions,records.finance,finance,settlements,next) || financeLinkError(finance,records.finance,settlements,next,subscriptions)) && await saveBaseball(next)} ledger={records.finance} settlements={settlements}
             accounts={accountSuggestions(finance.accounts)} initialNow={initialNow} theme={theme} showHolidays={calendar.showHolidays} initialSelected={initialGame}/> :
-          screen === "finance" ? <FinanceView key={initialFinanceTab} initialTab={initialFinanceTab} subscriptions={subscriptions} saveSubscriptions={saveSubscriptions} baseball={baseball} settlements={settlements} saveSettlements={async next=>{
-            return guard(baseballLinks(baseball,records.finance,next) || subscriptionLinks(subscriptions,records.finance,finance,next,baseball)) && await saveSettlements(next);
-          }} state={finance} save={async (next,deletion)=>guard(subscriptionLinks(subscriptions,records.finance,next,settlements,baseball)) && await saveFinance(next,deletion)}
-            records={records} updateRecords={async next=>guard(subscriptionLinks(subscriptions,next.finance,finance,settlements,baseball)) && await save(next)} utilities={utilities} today={today} theme={theme}/> :
+          screen === "finance" ? <FinanceView key={initialFinanceTab} initialTab={initialFinanceTab} subscriptions={subscriptions} saveSubscriptions={async next=>guard(financeLinkError(finance,records.finance,settlements,baseball,next)) && await saveSubscriptions(next)} baseball={baseball} settlements={settlements} saveSettlements={async next=>{
+            return guard(linkedError(next,records.finance) || baseballLinks(baseball,records.finance,next) || subscriptionLinks(subscriptions,records.finance,finance,next,baseball) || financeLinkError(finance,records.finance,next,baseball,subscriptions)) && await saveSettlements(next);
+          }} state={finance} save={async (next,deletion)=>guard(subscriptionLinks(subscriptions,records.finance,next,settlements,baseball) || financeLinkError(next,records.finance,settlements,baseball,subscriptions,finance)) && await saveFinance(next,deletion)}
+            records={records} updateRecords={async next=>guard(linkedError(settlements,next.finance) || baseballLinks(baseball,next.finance,settlements) || subscriptionLinks(subscriptions,next.finance,finance,settlements,baseball) || financeLinkError(finance,next.finance,settlements,baseball,subscriptions) || ledgerReferenceError(next.finance,records.finance,finance.accounts,finance.categories ?? defaultCategories)) && await save(next)} utilities={utilities} today={today}/> :
           <>
             <RecordsView key={screen} module={screen} records={records} today={today} theme={theme} showHolidays={calendar.showHolidays} consumption={consumption} onChange={save}
               baseballEvents={screen==="schedule" ? calendarEvents(baseball,true) : undefined}

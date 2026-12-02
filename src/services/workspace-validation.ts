@@ -1,3 +1,5 @@
+import {openingSchema} from "../features/finance/opening/model.ts";
+import {categoryList,ledgerEntrySchema} from "../features/finance/ledger/model.ts";
 import {lifeSchema} from "../features/life/model.ts";
 import {subscriptionsSchema} from "../features/subscriptions/model.ts";
 import {baseballSchema} from "./baseball-validation.ts";
@@ -35,7 +37,7 @@ const rule = z.strictObject({
 });
 const monthly = z.strictObject({
   ruleId:id,month,title,purpose,payment,quote,timing,due:date.nullable(),utility,
-  periodStart:date,periodEnd:date,paidOn:date.nullable(),paidAmount:money.nullable(),
+  periodStart:date,periodEnd:date,paidOn:date.nullable(),paidAmount:money.nullable(),entryId:id.nullable().optional(),
 });
 const account = accountDetails.extend({id,archived:z.boolean().optional()});
 const transfer = z.strictObject({id,title,date,amount:money.refine(value=>value>0),purpose:z.enum(["savings","investment"]),payment});
@@ -45,7 +47,7 @@ function unique<T>(items:T[], key:(item:T)=>string) {
 }
 
 const finance = z.strictObject({
-  accounts:z.array(account).max(1000),rules:z.array(rule).max(2000),monthly:z.array(monthly).max(12000),transfers:z.array(transfer).max(12000),
+  opening:openingSchema.optional(),categories:categoryList.optional(),accounts:z.array(account).max(1000),rules:z.array(rule).max(2000),monthly:z.array(monthly).max(12000),transfers:z.array(transfer).max(12000),
 }).refine(({accounts,rules,monthly,transfers})=>{
   if (!unique(accounts,row=>row.id) || !unique(rules,row=>row.id) || !unique(transfers,row=>row.id)
     || !unique(monthly,monthlyKey) || !unique(monthly.filter(row=>row.utility),row=>row.month+":"+row.utility)) return false;
@@ -85,7 +87,7 @@ function entries(module:keyof typeof modules) {
   })).max(15000).refine(rows=>unique(rows,row=>row.id) && (module!=="finance" || rows.every(row=>row.amount>0)));
 }
 const records = z.strictObject({
-  schedule:entries("schedule"),tasks:entries("tasks"),finance:entries("finance"),inventory:entries("inventory"),
+  schedule:entries("schedule"),tasks:entries("tasks"),finance:z.array(ledgerEntrySchema).max(15000).refine(rows=>unique(rows,row=>row.id)),inventory:entries("inventory"),
   utilities:entries("utilities"),knowledge:entries("knowledge"),learning:entries("learning"),analytics:entries("analytics"),
 });
 const chat = z.array(z.strictObject({
