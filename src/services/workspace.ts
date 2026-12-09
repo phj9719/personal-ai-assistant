@@ -23,7 +23,7 @@ export async function readWorkspace(client:PoolClient,userId:string,menus:Set<st
 export function workspaceFailure(error:unknown) {
   if (error instanceof ChatWriteConflict) return {status:409,error:"같은 메시지 식별자로 다른 요청을 저장할 수 없습니다."} as const;
   if (error instanceof DocumentConstraint) return {status:422,error:error.message} as const;
-  return {status:503,error:"데이터베이스 저장에 실패했습니다. 다시 시도해 주세요."} as const;
+  return {status:503,error:"변경 사항을 저장하지 못했습니다. 다시 시도해 주세요."} as const;
 }
 
 export async function saveWorkspace(client:PoolClient,userId:string,body:unknown,menus:Set<string>) {

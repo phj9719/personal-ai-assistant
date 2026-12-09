@@ -93,6 +93,20 @@ docker compose run --rm --no-deps web node scripts/db.mjs migrate --adopt-legacy
 
 설정의 **브라우저 데이터 가져오기**에서 대상과 계정을 확인한 뒤 가져옵니다. 데모와 운영 주소가 다르면 데모 설정에서 JSON 파일로 내보냈다가 운영 설정에서 선택합니다. 기존 PostgreSQL의 대상 영역에 데이터가 있으면 덮어쓰지 않으며, 계정당 한 번만 가져옵니다. 파일과 브라우저 원본은 그대로 남습니다. 운영 중 DB 연결이 끊기면 오류를 표시합니다.
 
+## 터미널에서 비밀번호 초기화
+
+서버 터미널에서 기존 계정의 이메일을 지정합니다. 비밀번호와 확인 입력은 화면에 표시되지 않습니다. 문자와 숫자를 포함한 8~256자로 설정하세요.
+
+```sh
+# 개발 환경
+docker compose --env-file .env.dev -p onharu-dev run --rm --no-deps web node scripts/db.mjs reset-password account@example.com
+
+# 운영 환경
+docker compose --env-file .env.prod -p onharu-prod run --rm --no-deps web node scripts/db.mjs reset-password account@example.com
+```
+
+해당 환경의 DB가 실행 중이고 `011` 마이그레이션과 이 명령을 포함한 웹 이미지가 준비되어 있어야 합니다. 대화형 터미널에서 실행하세요. 초기화는 기존 scrypt 형식으로 비밀번호를 교체하고 기존 세션을 무효화합니다. 계정 권한, 상태, 기존 비밀번호 변경 요구 설정 및 개인 데이터는 보존됩니다. 비활성 계정은 활성화 후 로그인할 수 있습니다.
+
 ## 다중 사용자와 관리자
 
 `011_multi_user_access.sql` 적용 후 기존 계정 중 가장 먼저 생성된 계정으로 로그인하면 **관리자 화면** 링크가 보입니다. 기존 계정의 ID, 비밀번호와 개인 기록은 그대로 유지됩니다. 이전 로그인 세션은 새 토큰 발급을 위해 다시 로그인해야 합니다. 신규 설치에서는 마이그레이션 후 `create-owner`를 한 번 실행해 최초 관리자 계정을 만듭니다.

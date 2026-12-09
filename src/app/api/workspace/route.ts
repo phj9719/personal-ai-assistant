@@ -27,7 +27,7 @@ export async function GET() {
   const user=await authenticatedAccount();
   if (!user) return problem("로그인이 필요합니다.",401);
   try {return await withScope(user,async (client,menus,catalog)=>json({documents:await readWorkspace(client,user.id,menus),menus:catalog,owner:user.id},200));}
-  catch {return problem("데이터베이스에서 데이터를 불러오지 못했습니다.",503);}
+  catch {return problem("업무 데이터를 불러오지 못했습니다.",503);}
 }
 
 export async function POST(request:Request) {

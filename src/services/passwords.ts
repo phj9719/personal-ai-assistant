@@ -6,7 +6,7 @@ import {database} from "../lib/db/pool";
 const derive=promisify(scrypt);
 const hashPattern=/^[a-f0-9]{32}:[a-f0-9]{128}$/;
 export const emailSchema=z.string().trim().toLowerCase().max(254).pipe(z.email());
-export const newPassword=z.string().min(12,"비밀번호는 12자 이상이어야 합니다.").max(256)
+export const newPassword=z.string().min(8,"비밀번호는 8자 이상이어야 합니다.").max(256)
   .refine(value=>/[\p{L}]/u.test(value) && /\d/.test(value),"비밀번호에는 문자와 숫자를 포함해 주세요.");
 export async function passwordHash(password:string) {
   const salt=randomBytes(16).toString("hex");

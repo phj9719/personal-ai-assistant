@@ -76,7 +76,7 @@ export async function changeProfile(user:Account,raw:unknown) {
     z.object({action:z.literal("password"),password:newPassword,confirmation:z.string().max(256),current:z.string().min(8).max(256)}),
     z.object({action:z.literal("withdraw"),current:z.string().min(8).max(256),confirm:z.literal("탈퇴")}),
   ]).safeParse(raw);
-  if (!parsed.success) throw new AccountError("입력값을 확인해 주세요. 새 비밀번호는 문자와 숫자를 포함해 12자 이상이어야 합니다.");
+  if (!parsed.success) throw new AccountError("입력값을 확인해 주세요. 새 비밀번호는 문자와 숫자를 포함해 8자 이상이어야 합니다.");
   const data=parsed.data;
   if (data.action==="password" && data.password!==data.confirmation) throw new AccountError("새 비밀번호 확인을 입력해 주세요.");
   if (data.action!=="name" && !await takeAttempt("profile-password",user.id,10,60)) throw new AccountError("잠시 후 다시 시도해 주세요.");

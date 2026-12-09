@@ -1,14 +1,59 @@
 import pg from "pg";
-import { createHash } from "node:crypto";
+import { createHash,randomBytes,scryptSync } from "node:crypto";
+import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import { readdir,readFile } from "node:fs/promises";
 
 
 const {Client} = pg;
 const command = process.argv[2];
 const adopt = process.argv[3]==="--adopt-legacy";
-if (!["migrate","create-owner"].includes(command) || (process.argv[3] && !(command==="migrate" && adopt))) {
-  console.error("Usage: node scripts/db.mjs migrate [--adopt-legacy] | create-owner");
+const email=process.argv[3]?.trim().toLowerCase();
+const validEmail=value=>!!value && value.length<=254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
+const validArgs=process.argv.length<=4 && (
+  (command==="migrate" && (process.argv.length===3 || adopt)) ||
+  (command==="create-owner" && process.argv.length===3) ||
+  (command==="reset-password" && validEmail(email))
+);
+if (!validArgs) {
+  console.error("Usage: node scripts/db.mjs migrate [--adopt-legacy] | create-owner | reset-password <email>");
   process.exit(1);
+}
+
+class ResetError extends Error {}
+
+async function resetPassword(client) {
+  if (!process.stdin.isTTY || !process.stderr.isTTY) throw new ResetError("대화형 터미널에서 실행해 주세요.");
+  const silent=new Writable({write(_chunk,_encoding,done){done();}});
+  const reader=createInterface({input:process.stdin,output:silent,terminal:true,historySize:0});
+  const abort=new AbortController();
+  reader.on("SIGINT",()=>abort.abort());
+  reader.on("close",()=>abort.abort());
+  let password;
+  try {
+    process.stderr.write("새 비밀번호 (8~256자, 문자와 숫자 포함): ");
+    password=await reader.question("",{signal:abort.signal});
+    process.stderr.write("\n새 비밀번호 확인: ");
+    const confirmation=await reader.question("",{signal:abort.signal});
+    if (password!==confirmation) throw new ResetError("비밀번호가 일치하지 않습니다.");
+  } catch(error) {
+    if (error instanceof ResetError) throw error;
+    throw new ResetError("비밀번호 초기화를 취소했습니다.");
+  } finally {
+    reader.close();
+    silent.end();
+    process.stderr.write("\n");
+  }
+  if (password.length<8 || password.length>256 || !/[\p{L}]/u.test(password) || !/\d/.test(password)) {
+    throw new ResetError("비밀번호는 문자와 숫자를 포함한 8~256자여야 합니다.");
+  }
+  const salt=randomBytes(16).toString("hex");
+  const hash=salt+":" + scryptSync(password,salt,64).toString("hex");
+  const result=await client.query(`
+    UPDATE users SET password_hash=$2,auth_version=auth_version+1
+    WHERE lower(email)=$1 AND status<>'withdrawn'`,[email,hash]);
+  if (!result.rowCount) throw new ResetError("초기화할 수 있는 계정을 찾을 수 없습니다.");
+  console.log("비밀번호를 초기화했습니다. 기존 로그인 세션은 무효화됩니다.");
 }
 
 async function migrate(client) {
@@ -104,10 +149,11 @@ if (!connectionString) {
 const client = new Client({connectionString,connectionTimeoutMillis:5000});
 try {
   await client.connect();
-  await (command==="migrate" ? migrate(client) : createOwner(client));
+  await (command==="migrate" ? migrate(client) : command==="create-owner" ? createOwner(client) : resetPassword(client));
 } catch (error) {
   // PostgreSQL diagnostics may include user values. Print only synthetic errors or SQLSTATE.
-  if (error.code) console.error("Database command failed:",error.code);
+  if (error instanceof ResetError) console.error(error.message);
+  else if (error.code) console.error("Database command failed:",error.code);
   else if (error instanceof Error && /^(Migration|Legacy|Unrecognized|Set valid)/.test(error.message)) console.error(error.message);
   else console.error("Database command failed");
   process.exitCode=1;

@@ -49,8 +49,6 @@ form:has(label) {display:grid;gap:13px}
 .sidebar nav {display:grid;gap:3px}
 .sidebar nav a {display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;color:var(--muted);font-size:.92rem}
 .sidebar nav a:hover,.sidebar nav a[aria-current=page] {background:var(--tint);color:var(--accent)}
-.sidebar-footer {margin-top:auto;font-size:.8rem;color:var(--muted);padding:8px}
-.sample-dot {display:inline-block;width:7px;height:7px;background:#65a895;border-radius:100%;margin-right:5px}
 header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw,46px);display:flex;align-items:center;justify-content:space-between;background:var(--surface);font-size:.94rem;font-weight:700}
 .page {padding:32px clamp(16px,4vw,48px);max-width:1200px;margin:auto}
 .panel {background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:19px;margin-bottom:16px;min-width:0}

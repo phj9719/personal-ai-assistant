@@ -68,7 +68,6 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
         {link("settings")}
       </> : (Object.keys(screens) as Screen[]).map(link)}
       {!demo && <Link href="/account">내 계정</Link>}{admin && <Link href="/admin">관리자 화면</Link>}</nav>
-      <div className="sidebar-footer"><span className="sample-dot"/> {demo ? "가상 데이터 모드" : "PostgreSQL 저장"}</div>
     </aside>
     <div className="content">
       <header><span>{liveMenus?.find(item=>item.code===screen)?.name ?? screens[screen].title}</span><Button variant="ghost" aria-label={theme === "light" ? "다크 모드" : "라이트 모드"} onClick={toggle}>{theme === "light" ? <Moon size={19}/> : <Sun size={19}/>}</Button></header>
@@ -120,7 +119,6 @@ function Settings({theme,setTheme,logout,showHolidays,setShowHolidays,showAI}:{s
       <label>화면 테마<select value={theme} onChange={event=>setTheme(event.target.value === "dark" ? "dark" : "light")}><option value="light">라이트</option><option value="dark">다크</option></select></label>
       <label><input type="checkbox" checked={showHolidays} onChange={event=>void setShowHolidays(event.target.checked)}/>대한민국 공휴일 표시</label>
       <p>시간대 · Asia/Seoul</p>
-      <p>AI Provider와 모델은 서버 환경 변수에서 설정합니다.</p>
       {logout}
     </section>
     <BrowserImport/>

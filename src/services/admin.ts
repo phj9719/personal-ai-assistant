@@ -47,7 +47,7 @@ async function audit(client:PoolClient,who:string,target:string|null,action:stri
 
 export async function updateAdmin(account:Account,input:unknown) {
   const parsed=actionSchema.safeParse(input);
-  if (!parsed.success) throw new AccountError("입력값을 확인해 주세요. 초기 비밀번호는 문자와 숫자를 포함해 12자 이상이어야 합니다.");
+  if (!parsed.success) throw new AccountError("입력값을 확인해 주세요. 초기 비밀번호는 문자와 숫자를 포함해 8자 이상이어야 합니다.");
   const data=parsed.data;
   const hash="password" in data ? await passwordHash(data.password) : null;
   return withAccount(account,true,async (client,actor)=>{

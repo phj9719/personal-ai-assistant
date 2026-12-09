@@ -73,7 +73,7 @@ export default async function AdminPage({searchParams}:{searchParams:Promise<Rec
         {dateFilter(query,section)}
         {section==="members" && <details><summary>회원 직접 등록</summary><AdminForm action="create">
           {titleInput("name","이름")}<label>이메일<input name="email" type="email" required/></label>
-          <label>초기 비밀번호<input type="password" name="password" autoComplete="new-password" minLength={12} required/></label>
+          <label>초기 비밀번호<input type="password" name="password" autoComplete="new-password" minLength={8} maxLength={256} required/></label>
           <label>역할<select name="role" defaultValue="member">{options(roles)}</select></label>
           {checkbox("active","활성 계정",true)}{checkbox("mustChange","첫 로그인 시 비밀번호 변경 요구",true)}
           {groupsInput(data.groups)}<GrantsEditor menus={data.menus}/>
@@ -93,7 +93,7 @@ export default async function AdminPage({searchParams}:{searchParams:Promise<Rec
             </AdminForm>}
             {section==="members" && <>
               <Link href={"/admin?section=logs&id="+row.id}>로그인 이력 보기</Link>
-              <AdminForm action="reset" label="초기화">{hidden("id",row.id)}<label>새 초기 비밀번호<input type="password" name="password" autoComplete="new-password" minLength={12} required/></label></AdminForm>
+              <AdminForm action="reset" label="초기화">{hidden("id",row.id)}<label>새 초기 비밀번호<input type="password" name="password" autoComplete="new-password" minLength={8} maxLength={256} required/></label></AdminForm>
               <AdminForm action="remove" label="계정과 개인 데이터 삭제">{hidden("id",row.id)}
                 <p>업무 문서, 채팅과 기억, 개인 설정을 삭제하고 모든 세션을 종료합니다.</p><label>확인하려면 삭제 입력<input name="confirm" pattern="삭제" required/></label>
               </AdminForm>
