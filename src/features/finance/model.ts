@@ -1,3 +1,4 @@
+import type {ReimbursementRule,ReimbursementMonth} from "./reimbursement.ts";
 import type {Opening} from "./opening/model.ts";
 import {actualFlows,actualTotals} from "./ledger/flows.ts";
 import type {LedgerDetails} from "./ledger/model.ts";
@@ -8,7 +9,7 @@ import {initialBaseball,type Baseball} from "../baseball/model.ts";
 import {type Settlements} from "../settlements/model.ts";
 import { validDate, validMonth, type UtilityState } from "../utilities/model.ts";
 
-export const purposes = { consumption:"일반 소비", savings:"저축", investment:"투자" } as const;
+export const purposes = { consumption:"일반 소비", savings:"저축", investment:"투자", reimbursement:"대납·정산", movement:"기타 자금 이동" } as const;
 export const methods = { transfer:"직접이체", debit:"자동출금", card:"카드결제" } as const;
 export const modes = { fixed:"정액형", variable:"변동형", daily:"일할계산형" } as const;
 export const links = { management:"관리비", gas:"도시가스" } as const;
@@ -38,11 +39,13 @@ export function accountSuggestions(accounts:Account[]) {
 
 export type Payment = {accountId:string|null;method:Method};
 export type Rule = {
+  reimbursement?:ReimbursementRule;
   id:string; title:string; purpose:Purpose; payment:Payment; quote:Quote;
   timing:keyof typeof schedules; day:number|null; start:string; end:string|null;
   active:boolean; archived?:boolean; utility:keyof typeof links|null;
 };
 export type Monthly = {
+  reimbursement?:ReimbursementMonth;
   ruleId:string; month:string; title:string; purpose:Purpose; payment:Payment; quote:Quote;
   timing:Rule["timing"]; due:string|null; utility:Rule["utility"];
   periodStart:string; periodEnd:string; paidOn:string|null; paidAmount:number|null; entryId?:string|null;
@@ -91,7 +94,8 @@ export function createMonth(rules:Rule[], rows:Monthly[], month:string) {
       month+"-"+String(Math.min(rule.day,Number(last.slice(8)))).padStart(2,"0");
     const due = scheduled===null ? null : scheduled<periodStart ? periodStart : scheduled>periodEnd ? periodEnd : scheduled;
     created.push({ruleId:rule.id,month,title:rule.title,purpose:rule.purpose,payment:{...rule.payment},quote:{...rule.quote},
-      timing:rule.timing,due,utility:rule.utility,periodStart,periodEnd,paidOn:null,paidAmount:null});
+      timing:rule.timing,due,utility:rule.utility,periodStart,periodEnd,paidOn:null,paidAmount:null,
+      ...(rule.reimbursement && {reimbursement:{...rule.reimbursement,tracking:rule.reimbursement.automatic,receipts:[],adjustments:[]}})});
     existing.add(rule.id);
     if (rule.utility) utilities.add(rule.utility);
   }
@@ -122,6 +126,8 @@ export function validateRule(rule:Rule, rules:Rule[]) {
   if (mode==="variable" && ((min===null)!==(max===null) || (min!==null && max!==null && (min>max || (amount!==null && (amount<min || amount>max)))))) {
     return "최소·최대 금액을 함께 입력하고 범위와 예상 금액을 확인해 주세요.";
   }
+  if ((rule.purpose==="reimbursement")!==!!rule.reimbursement) return "대납 정산 정보를 입력해 주세요.";
+  if (rule.reimbursement && mode!=="daily" && (amount ?? max ?? Infinity)<rule.reimbursement.amount) return "정산 예정액은 결제 예정액을 초과할 수 없습니다.";
   if (rule.utility && rule.purpose!=="consumption") return "공과금은 일반 소비에만 연결할 수 있습니다.";
   if (rule.utility && rule.active && rules.some(item=>item.id!==rule.id && item.active && !item.archived && item.utility===rule.utility &&
     (!rule.end || item.start<=rule.end) && (!item.end || rule.start<=item.end))) return "같은 기간에 연결된 공과금 설정이 이미 있습니다.";

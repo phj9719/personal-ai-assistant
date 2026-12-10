@@ -21,6 +21,8 @@ import {subscriptionLinks} from "@/features/subscriptions/links";
 import {installmentChangeError} from "@/features/finance/installments/model";
 import {financeLinkError} from "@/features/finance/ledger/flows";
 import {defaultCategories,ledgerReferenceError} from "@/features/finance/ledger/model";
+import {LedgerStatistics} from "@/features/finance/ledger/statistics";
+import {fixedReceivables} from "@/features/finance/reimbursement";
 import { FinanceView } from "@/features/finance/view";
 import { UtilitiesView } from "@/features/utilities/view";
 import { comparison, sampleUtilities } from "@/features/utilities/model";
@@ -48,6 +50,8 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const consumption = screen === "dashboard" || screen === "analytics"
     ? financeStatistics(today.slice(0,7),finance.monthly,finance.transfers,records.finance,utilities,settlements,baseball,subscriptions,finance.opening,finance.accounts).consumption : undefined;
+  const receivables=screen==="dashboard" ? receivableStats(settlements,today.slice(0,7),today) : null;
+  const recurring=receivables ? fixedReceivables(finance.monthly,today.slice(0,7),today) : null;
   const monthlyBaseball = screen==="analytics" && allowed("baseball") ? baseballStats(baseball.games.filter(row=>row.date.startsWith(today.slice(0,7))),baseball.tickets,baseball.team,settlements) : null;
   const events=(screen==="schedule" || screen==="dashboard") && allowed("subscriptions") ? subscriptionEvents(subscriptions,today) : [];
   const noticeEvents=screen==="dashboard" ? events.filter(row=>row.reminders.some(days=>moveDays(row.date,-days)<=today)) : [];
@@ -80,7 +84,7 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
           screen === "settings" ? <><Settings theme={theme} setTheme={setTheme} logout={logout} showHolidays={calendar.showHolidays} setShowHolidays={showHolidays=>saveCalendar({showHolidays})} showAI={allowed("assistant")}/>
             {allowed("baseball") && <TeamSetting team={baseball.team} save={team=>saveBaseball({...baseball,team})}/>}</> :
           screen === "dashboard" ? <>
-            <Summary demo={demo} allowed={allowed} receivables={receivableStats(settlements,today.slice(0,7),today)} records={records}
+            <Summary demo={demo} allowed={allowed} receivables={{...receivables!,balance:receivables!.balance+recurring!.balance,scheduled:receivables!.scheduled+recurring!.scheduled}} records={records}
               today={today} consumption={consumption!} housingCost={comparison(utilities.bills,today.slice(0,7),false)}/>
             {noticeEvents.length>0 && <section className="panel"><h2>구독 알림</h2><ul className="rows">{noticeEvents.map(row=><li key={row.id}>
               <Link href="/finance?tab=subscriptions">{row.title}</Link><span>{row.date}</span></li>)}</ul></section>}
@@ -101,6 +105,8 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
                 ...events.map(row=>({...row,url:"/finance?tab=subscriptions",color:"#7d4694"})),
                 ...life.activities.map(row=>({id:"life:"+row.id,date:row.date,title:"일상 · "+row.title,url:"/life?day="+row.date,color:lifeColor(row.category || "일상")})),
               ] : undefined}/>
+            {screen==="analytics" && allowed("finance-stats") && <LedgerStatistics state={finance} ledger={records.finance}
+              settlements={settlements} baseball={baseball} subscriptions={subscriptions} month={today.slice(0,7)}/>}
             {screen==="analytics" && allowed("life") && <section className="panel"><h2>이번 달 일상 기록</h2><p>{life.activities.filter(row=>row.date.startsWith(today.slice(0,7))).length}건 · <Link href="/life">일상 활동 통계</Link></p></section>}
             {monthlyBaseball && <section className="panel"><h2>이번 달 야구 관람</h2>
               <p>{monthlyBaseball.visits}회 · 방문 기록의 본인 티켓 비용 {monthlyBaseball.cost.toLocaleString("ko-KR")}원</p>

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { conflictingPayments, paymentMatches } from "./account-management";
 import type { Entry } from "../modules";
+import {receiptMethods,reimbursementRule,reimbursementError} from "./reimbursement";
 import { normalLedgerEntry } from "./ledger/model";
 import { parseNumber, validDate } from "../utilities/model";
 import {
@@ -57,7 +58,12 @@ function PaymentFields({payment,accounts,historical=false}:{payment?:Payment;acc
   </>;
 }
 
-export function RuleForm({rule,rules,accounts,today,onSave,onClose}:{rule?:Rule;rules:Rule[];accounts:Account[];today:string;onSave:(rule:Rule)=>void;onClose:()=>void}) {
+export function RuleForm({rule,rules,accounts,today,onSave,onClose}:{rule?:Rule;rules:Rule[];accounts:Account[];today:string;onSave:(rule:Rule)=>void|Promise<void>;onClose:()=>void}) {
+  const [purpose,setPurpose]=useState<Rule["purpose"]>(rule?.purpose ?? "consumption");
+  const [amount,setAmount]=useState(String(rule?.quote.amount ?? ""));
+  const [recovery,setRecovery]=useState(String(rule?.reimbursement?.amount ?? ""));
+  const planned=parseNumber(amount,"원");
+  const claim=parseNumber(recovery,"원");
   const [mode,setMode] = useState<Quote["mode"]>(rule?.quote.mode ?? "fixed");
   const [timing,setTiming] = useState<Rule["timing"]>(rule?.timing ?? "unspecified");
   return <FormDialog title={rule ? "고정 지출 수정" : "고정 지출 등록"} onClose={onClose} onSubmit={data=>{
@@ -66,15 +72,19 @@ export function RuleForm({rule,rules,accounts,today,onSave,onClose}:{rule?:Rule;
       payment:paymentFrom(data,accounts,rule?.payment),quote:{mode,amount:currency(data,"amount"),min:mode==="variable" ? currency(data,"min") : null,max:mode==="variable" ? currency(data,"max") : null},
       timing,day:timing==="unspecified" ? null : Number(field(data,"day")),start:field(data,"start"),end:field(data,"end") || null,
       active:data.has("active"),utility:(field(data,"utility") || null) as Rule["utility"],
+      ...(purpose==="reimbursement" && {reimbursement:reimbursementRule.parse({
+        person:field(data,"person"),amount:claim,day:Number(field(data,"recoveryDay")) || null,
+        method:field(data,"recoveryMethod"),automatic:data.has("automatic"),note:field(data,"note"),
+      })}),
     };
     const error = validateRule(next,rules);
     if (error) throw new Error(error);
-    onSave(next);
+    return onSave(next);
   }}>
     <label>지출 이름<input name="title" defaultValue={rule?.title} maxLength={100} required/></label>
-    <label>용도<select name="purpose" defaultValue={rule?.purpose}>{options(purposes)}</select></label>
-    <label>금액 유형<select name="mode" value={mode} onChange={event=>setMode(event.target.value as Quote["mode"])}>{options(modes)}</select></label>
-    <label>{mode==="daily" ? "하루 금액 (원)" : "예상 금액 (원)"}<input key={mode} name="amount" inputMode="decimal" defaultValue={mode===rule?.quote.mode ? rule.quote.amount ?? "" : ""} required={mode!=="variable"}/></label>
+    <label>용도<select name="purpose" value={purpose} onChange={event=>setPurpose(event.target.value as Rule["purpose"])}>{options(purposes)}</select></label>
+    <label>금액 유형<select name="mode" value={mode} onChange={event=>{const next=event.target.value as Quote["mode"];setMode(next);setAmount(next===rule?.quote.mode ? String(rule.quote.amount ?? "") : "");}}>{options(modes)}</select></label>
+    <label>{mode==="daily" ? "하루 금액 (원)" : purpose==="reimbursement" ? "전체 예상 결제금액 (원)" : "예상 금액 (원)"}<input key={mode} name="amount" inputMode="decimal" value={amount} onChange={event=>setAmount(event.target.value)} required={mode!=="variable"}/></label>
     {mode==="variable" && <>
       <label>최소 금액 (원)<input name="min" inputMode="decimal" defaultValue={rule?.quote.min ?? ""}/></label>
       <label>최대 금액 (원)<input name="max" inputMode="decimal" defaultValue={rule?.quote.max ?? ""}/></label>
@@ -84,12 +94,21 @@ export function RuleForm({rule,rules,accounts,today,onSave,onClose}:{rule?:Rule;
     <label>적용 시작일<input name="start" type="date" defaultValue={rule?.start ?? today} required/></label>
     <label>적용 종료일<input name="end" type="date" defaultValue={rule?.end ?? ""}/></label>
     <PaymentFields accounts={accounts} payment={rule?.payment}/>
-    <label>공과금 연결<select name="utility" defaultValue={rule?.utility ?? ""}><option value="">연결 안 함</option>{options(links)}</select></label>
+    {purpose==="consumption" && <label>공과금 연결<select name="utility" defaultValue={rule?.utility ?? ""}><option value="">연결 안 함</option>{options(links)}</select></label>}
     <label><input type="checkbox" name="active" defaultChecked={rule?.active ?? true}/>활성화</label>
+    {purpose==="reimbursement" && <>
+      <label>정산 대상<input name="person" defaultValue={rule?.reimbursement?.person} maxLength={100} required/></label>
+      <label>정산 예정금액 (원)<input name="recovery" type="number" min={1} value={recovery} onChange={event=>setRecovery(event.target.value)} required/></label>
+      <p>예상 본인 부담금 {mode!=="daily" && planned!==null && claim!==null && planned>=claim ? (planned-claim).toLocaleString("ko-KR")+"원" : "미정"}</p>
+      <label>매월 정산 예정일 (일)<input name="recoveryDay" type="number" min={1} max={31} defaultValue={rule?.reimbursement?.day ?? ""}/></label>
+      <label>정산 예정 수단<select name="recoveryMethod" defaultValue={rule?.reimbursement?.method ?? "deposit"}>{options(receiptMethods)}</select></label>
+      <label><input type="checkbox" name="automatic" defaultChecked={rule?.reimbursement?.automatic ?? true}/>매월 정산 내역 자동 생성</label>
+      <label className="finance-memo">상세 내용 및 메모<textarea name="note" rows={3} maxLength={1000} defaultValue={rule?.reimbursement?.note}/></label>
+    </>}
   </FormDialog>;
 }
 
-export function MonthlyForm({row,accounts,today,ledger=[],quoted,onSave,onClose}:{row:Monthly;accounts:Account[];today:string;ledger?:Entry[];quoted?:number|null;onSave:(row:Monthly)=>void;onClose:()=>void}) {
+export function MonthlyForm({row,accounts,today,ledger=[],quoted,onSave,onClose}:{row:Monthly;accounts:Account[];today:string;ledger?:Entry[];quoted?:number|null;onSave:(row:Monthly)=>void|Promise<void>;onClose:()=>void}) {
   const [paid,setPaid] = useState(row.paidOn!==null);
   const [entryId,setEntryId] = useState(row.entryId ?? "");
   const linked = ledger.find(item=>item.id===entryId);
@@ -100,7 +119,15 @@ export function MonthlyForm({row,accounts,today,ledger=[],quoted,onSave,onClose}
     const periodStart = row.quote.mode==="daily" ? field(data,"periodStart") : row.periodStart;
     const periodEnd = row.quote.mode==="daily" ? field(data,"periodEnd") : row.periodEnd;
     if (row.quote.mode==="daily" && !readPeriod(periodStart,periodEnd)) throw new Error("이자 계산 기간을 확인해 주세요. 시작일과 종료일을 포함해 최대 366일입니다.");
-    onSave({...row,periodStart,periodEnd,paidOn,paidAmount,entryId:paid ? entryId || null : null,payment:paymentFrom(data,accounts,row.payment,paid && row.paidOn!==null)});
+    const next={...row,periodStart,periodEnd,paidOn,paidAmount,entryId:paid ? entryId || null : null,payment:paymentFrom(data,accounts,row.payment,paid && row.paidOn!==null)};
+    if (row.reimbursement) {
+      const amount=currency(data,"reimbursementAmount");
+      if (amount===null || amount<1 || !Number.isInteger(amount)) throw new Error("정산 예정금액을 양의 정수로 입력해 주세요.");
+      next.reimbursement={...row.reimbursement,amount,note:field(data,"note")};
+      const error=reimbursementError(next);
+      if (error) throw new Error(error);
+    }
+    return onSave(next);
   }}>
     {row.quote.mode==="daily" && <>
       <label>이자 계산 시작일<input name="periodStart" type="date" defaultValue={row.periodStart} required/></label>
@@ -109,12 +136,16 @@ export function MonthlyForm({row,accounts,today,ledger=[],quoted,onSave,onClose}
     <PaymentFields accounts={accounts} payment={row.payment} historical={paid && row.paidOn!==null}/>
     <label><input type="checkbox" checked={paid} onChange={event=>setPaid(event.target.checked)}/>납부 완료</label>
     {paid && <>
-      {row.purpose==="consumption" && <label>기존 가계부 거래<select value={entryId} onChange={event=>setEntryId(event.target.value)}>
-        <option value="">납부 내역만 기록</option>{ledger.filter(item=>item.group==="지출" && normalLedgerEntry(item)).map(item=>
+      {["consumption","reimbursement","movement"].includes(row.purpose) && <label>기존 가계부 거래<select value={entryId} onChange={event=>setEntryId(event.target.value)}>
+        <option value="">납부 내역만 기록</option>{ledger.filter(item=>item.group==="지출" && (row.purpose==="movement" ? item.ledger?.role==="internal" : normalLedgerEntry(item))).map(item=>
           <option key={item.id} value={item.id}>{item.date} · {item.title} · {item.amount.toLocaleString("ko-KR")}원</option>)}
       </select></label>}
       <label>실제 납부일<input key={"date:"+entryId} name="paidOn" type="date" defaultValue={linked?.date ?? row.paidOn ?? today} readOnly={!!linked} required/></label>
       <label>실제 납부 금액 (원)<input key={"amount:"+entryId} name="paidAmount" inputMode="decimal" defaultValue={linked?.amount ?? row.paidAmount ?? quoted ?? ""} readOnly={!!linked} required/></label>
+    </>}
+    {row.reimbursement && <>
+      <label>이번 달 정산 예정금액 (원)<input type="number" min={1} name="reimbursementAmount" defaultValue={row.reimbursement.amount} required/></label>
+      <label className="finance-memo">상세 내용 및 메모<textarea name="note" rows={3} maxLength={1000} defaultValue={row.reimbursement.note}/></label>
     </>}
   </FormDialog>;
 }

@@ -99,3 +99,7 @@ API는 사용자 소유 잠금과 문서 리비전을 사용한다. 같은 거�
 `service_menus`, `menu_permission_groups`, `menu_group_permissions`, `user_permission_groups`, `user_menu_permissions`는 메뉴와 권한을 관리한다. 서비스 설정은 `service_settings`, 공지는 `service_notices`에 저장한다. `login_histories`, `admin_audit_logs`, `auth_rate_windows`, `ai_usage_logs`에는 운영에 필요한 메타데이터만 저장한다. 시간은 타임존 인식 타입을 사용하고 일일 AI 한도는 Asia/Seoul 자정에 갱신한다.
 
 정규화 업무 테이블은 사용자 FK와 소유자 복합 FK를 유지한다. JSONB와 관계형 채팅은 애플리케이션의 세션 기반 필터와 서버 참조 검증을 사용한다. 공용 연결 풀의 컨텍스트 관리와 기존 정규화·JSONB 경로가 함께 있으므로 이번에 RLS를 활성화하지 않았다. 탈퇴는 소유자 조건으로 업무 행, 설정과 기록을 삭제한 뒤 계정 개인 정보를 익명화한다. 감사 참조에 필요한 ID는 유지한다.
+
+## 반복 대납과 월별 스냅샷
+
+기존 `workspace_documents`의 `finance` JSONB에 선택 필드 `rules[].reimbursement` 및 `monthly[].reimbursement`를 저장한다. 월별 내역은 `ruleId + month` 고유 키를 사용하고 수령·조정 배열은 해당 월별 내역에 종속된다. 수령에는 은행 계좌와 기존 가계부 입금 거래 ID를 선택적으로 연결할 수 있다. 서버가 월별 키, 수령·조정 ID, 원화 금액, 날짜, 참조 소유권, 다른 업무의 거래 중복 연결을 검증한다. 기존 데이터와 마이그레이션은 그대로 적용된다.

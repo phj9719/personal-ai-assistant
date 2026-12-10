@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import {ReimbursementView} from "./reimbursement-view";
+import {reimbursementSummary} from "./reimbursement";
 import { LedgerView } from "./ledger/view";
 import {OpeningView} from "./opening/view";
 import { LedgerStatistics } from "./ledger/statistics";
@@ -45,7 +47,7 @@ function StatCards({items}:{items:[string,string][]}) {
   return <div className="stats">{items.map(([label,value])=><div className="panel stat" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>;
 }
 
-function MonthlyList({rows,accounts,utilities,onEdit,onDelete}:{rows:Monthly[];accounts:Account[];utilities:UtilityState;onEdit:(row:Monthly)=>void;onDelete:(row:Monthly)=>void}) {
+function MonthlyList({rows,accounts,utilities,onEdit,onDelete,onReimbursement}:{rows:Monthly[];accounts:Account[];utilities:UtilityState;onEdit:(row:Monthly)=>void;onDelete:(row:Monthly)=>void;onReimbursement:(row:Monthly)=>void}) {
   return <>{rows.length ? <ul className="rows finance-rows">{rows.map(row=><li key={row.ruleId}>
     <div>
       <strong>{row.title}</strong>
@@ -54,8 +56,10 @@ function MonthlyList({rows,accounts,utilities,onEdit,onDelete}:{rows:Monthly[];a
       {row.quote.mode==="daily" && <p>이자 계산 기간 {row.periodStart} ~ {row.periodEnd}</p>}
       {row.utility && <p>{links[row.utility]} 고지액 {money(invoice(row,utilities))}</p>}
       {row.paidOn && <p>실제 납부 {row.paidOn} · {money(row.paidAmount)}</p>}
+      {row.reimbursement && <p>{reimbursementSummary(row)!.status} · 본인 부담 {money(reimbursementSummary(row)!.own)} · 미수 {money(reimbursementSummary(row)!.balance)}</p>}
     </div>
     <div className="row-actions">
+      {row.reimbursement && <Button variant="outline" onClick={()=>onReimbursement(row)}>정산 상세</Button>}
       <Button variant="outline" onClick={()=>onEdit(row)} aria-label={row.title+" 납부 내역 수정"}>납부 내역</Button>
       <Button variant="ghost" onClick={()=>onDelete(row)} aria-label={row.title+" 월별 내역 삭제"}>삭제</Button>
     </div>
@@ -116,11 +120,17 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
   const paid = !!single && single.paidOn!==null;
   const block = single ? monthlyDeletionBlock(single,subscriptions) : "";
   const transfers = state.transfers.filter(row=>row.date.startsWith(month));
-  const settledSaving = state.monthly.filter(row=>row.purpose!=="consumption" && row.paidOn?.slice(0,7)===month);
+  const settledSaving = state.monthly.filter(row=>["savings","investment"].includes(row.purpose) && row.paidOn?.slice(0,7)===month);
   const [drilldown,setDrilldown] = useState<LedgerFilters|undefined>();
   const close = ()=>setEditing(null);
   const reserved=reservedEntries(settlements,baseball,subscriptions,state.monthly,state.opening);
   const categories=state.categories ?? defaultCategories;
+  const [focused,setFocused]=useState<string|null>(null);
+  const reimbursements=<ReimbursementView rows={state.monthly} month={month} today={today} accounts={state.accounts} ledger={records.finance}
+    reserved={reserved} focus={focused} save={row=>save({...state,monthly:state.monthly.map(item=>monthlyKey(item)===monthlyKey(row) ? row : item)})}/>;
+  const monthlySummary=rows.map(row=>({row,summary:reimbursementSummary(row)}));
+  const monthlyTotals=tab===1 ? financeStatistics(month,state.monthly,state.transfers,records.finance,utilities,settlements,baseball,subscriptions,state.opening,state.accounts) : null;
+
 
   return <>
     <div className="finance-tabs" role="tablist" aria-label="가계부">
@@ -147,8 +157,9 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
           .sort((a,b)=>(b.paidOn ?? "").localeCompare(a.paidOn ?? "")).map(row=><li key={row.id}><span>{row.paidOn} · {subscriptions.services.find(item=>item.id===row.serviceId)?.title}</span>
             <strong>{money(paidWon(row))}</strong></li>)}</ul></section>}
         <p className="muted">이 탭에는 원본 거래금액이 표시됩니다. 본인 소비와 실제 자금 유출은 월별 통계에서 확인할 수 있습니다.</p>
-      </> : tab===5 ? <SettlementsView cases={settlements} save={saveSettlements} ledger={records.finance}
-        accounts={accountSuggestions(state.accounts)} today={today}/> : tab===6 ? <SubscriptionsView data={subscriptions} save={saveSubscriptions} finance={state}
+      </> : tab===5 ? <><div className="finance-heading"><label>반복 대납 조회 월<input type="month" value={month} onChange={event=>{setMonth(event.target.value);setFocused(null);}}/></label></div>
+        {available.includes(1) && reimbursements}<SettlementsView cases={settlements} save={saveSettlements} ledger={records.finance}
+        accounts={accountSuggestions(state.accounts)} today={today}/></> : tab===6 ? <SubscriptionsView data={subscriptions} save={saveSubscriptions} finance={state}
           ledger={records.finance} settlements={settlements} baseball={baseball} today={today}/> : tab===7 ?
           <OpeningView state={state} ledger={records.finance} settlements={settlements} baseball={baseball} subscriptions={subscriptions}
             utilities={utilities} today={today} save={save} onSettlements={available.includes(5) ? ()=>setTab(5) : undefined}/> : <>
@@ -157,7 +168,15 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
           {tab!==3 && <label>조회 월<input aria-label="조회 월" type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>}
         </div>
         {status && <p role="status" className="utility-status">{status}</p>}
-        {tab===1 && <>
+        {tab===1 && monthlyTotals && <>
+          <StatCards items={[
+            ["전체 고정 결제 예정",estimateTotal(monthlyTotals.planned)],["실제 고정 결제",money(monthlyTotals.paid)],
+            ["소비성 고정지출·본인 부담",money(monthlyTotals.fixedConsumption)],
+            ["납부 완료 저축",money(monthlyTotals.fixedSavings)],["납부 완료 투자",money(monthlyTotals.fixedInvestment)],
+            ["실제 대납 원금",money(monthlyTotals.recurringAdvances)],["회차별 정산 예정",money(monthlySummary.reduce((sum,{row})=>sum+(row.reimbursement?.amount ?? 0),0))],
+            ["회차별 수령",money(monthlySummary.reduce((sum,{summary})=>sum+(summary?.received ?? 0),0))],
+            ["회차별 미수",money(monthlySummary.reduce((sum,{summary})=>sum+(summary?.balance ?? 0),0))],
+          ]}/>
           <section className="panel">
             <div className="finance-heading"><h2>월별 예정·납부 내역</h2><div className="row-actions">
               <Button disabled={!validMonth(month)} onClick={async ()=>{
@@ -173,8 +192,10 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
               <Button variant="outline" disabled={!unpaid.length} onClick={()=>setRemovingMonthly(bulkTarget)}>이달 예정 내역 삭제</Button>
             </div></div>
             <MonthlyList rows={rows} accounts={state.accounts} utilities={utilities} onEdit={row=>setEditing({kind:"monthly",row})}
+              onReimbursement={row=>{setFocused(monthlyKey(row));if (available.includes(5)) setTab(5);}}
               onDelete={row=>setRemovingMonthly({mode:"single",month:row.month,ruleId:row.ruleId})}/>
           </section>
+          {focused && reimbursements}
           <section className="panel">
             <div className="finance-heading"><h2>반복 지출 설정</h2><Button onClick={()=>setEditing({kind:"rule"})}>고정 지출 등록</Button></div>
             <ul className="rows finance-rows">{state.rules.filter(rule=>!rule.archived).map(rule=><li key={rule.id}>
@@ -255,6 +276,7 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
           : <p>{removingMonthly.month} 미납 예정 내역 {selectedForRemoval.length}건을 삭제할까요?</p>}
         {block ? <p role="alert" className="alert">{block}</p> : <>
           <p className="muted">원본 고정 지출 설정은 유지됩니다.</p>
+          {selectedForRemoval.some(row=>row.reimbursement) && <p>연결된 반복 정산 예정액과 미수금도 제거됩니다. 연결된 원본 가계부 거래는 유지되며 일반 거래로 다시 집계됩니다.</p>}
           {single && paid && <label><input type="checkbox" name="confirmPaid" required/>삭제하면 {single.paidOn}에 기록된 {money(single.paidAmount)}이 가계부 실제 지출 집계에서 빠지는 것을 확인했습니다.</label>}
         </>}
         <div className="row-actions">

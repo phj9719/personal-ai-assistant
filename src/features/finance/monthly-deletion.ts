@@ -20,13 +20,22 @@ export function monthlyDeletionTargets(rows:Monthly[],target:MonthlyDeletion) {
 }
 
 export function monthlyDeletionBlock(row:Monthly,subscriptions:Subscriptions) {
+  if (row.reimbursement && (row.reimbursement.receipts.length || row.reimbursement.adjustments.length)) {
+    return "수령·조정 이력이 연결된 내역입니다. 정산 상세에서 이력을 확인한 후 삭제해 주세요.";
+  }
   return subscriptions.payments.some(payment=>payment.fixedRuleId===row.ruleId && payment.fixedMonth===row.month)
     ? "구독 결제 이력에 연결된 납부 내역입니다. 구독 결제 이력에서 연결을 해제한 후 삭제할 수 있습니다."
     : "";
 }
 
 export function validateMonthlyDeletion(previous:Monthly[],next:Monthly[],subscriptions:Subscriptions,target?:MonthlyDeletion) {
-  const remaining = new Set(next.map(monthlyKey));
+  const replacements = new Map(next.map(row=>[monthlyKey(row),row]));
+  const rewritten=previous.some(row=>{
+    const replacement=replacements.get(monthlyKey(row));
+    return row.reimbursement && row.paidOn && replacement && replacement.purpose!==row.purpose;
+  });
+  if (rewritten) return "실제 납부가 기록된 대납은 정산 이력을 확인한 뒤 별도 삭제 절차를 사용해 주세요.";
+  const remaining = new Set(replacements.keys());
   const removed = previous.filter(row=>!remaining.has(monthlyKey(row)));
   if (!target) return removed.length ? "월별 고정 지출 내역은 삭제 확인 후 삭제할 수 있습니다." : "";
 

@@ -303,3 +303,6 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 .chat-markdown pre {max-width:100%;overflow:auto;white-space:pre;padding:8px;background:var(--surface)}
 .chat-markdown ul,.chat-markdown ol {padding-inline-start:1.5em;list-style:revert}
 .voice-controls {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+.finance-memo {grid-column:1 / -1}
+.finance-memo textarea {min-height:90px}

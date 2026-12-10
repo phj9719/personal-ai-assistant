@@ -27,7 +27,7 @@ export function Summary({records,today,housingCost,consumption,receivables,demo,
       ["전체 미수금",number.format(receivables.balance)+"원"],["이번 달 입금 예정",number.format(receivables.scheduled)+"원"+(receivables.unknownScheduled ? " + 미정 "+receivables.unknownScheduled+"건" : "")],
       ["오늘 일정",`${due.length}건`],["남은 할 일",`${stats.open}건`],["이번 달 소비",`${number.format(consumption)}원`],
       ["재고 품목",`${records.inventory.length}개`],["이번 달 본인 주거비",housingCost.total===null ? "—" : `${number.format(housingCost.total)}원${housingCost.complete ? "" : " (확인분)"}`],["학습 기록",`${records.learning.filter(row=>row.group === "학습 기록").length}건`],
-    ].filter((_,index)=>allowed(["settlements","settlements","schedule","tasks","finance","inventory","utilities","learning"][index])) as [string,string][]}/>
+    ].filter((_,index)=>(index<2 && allowed("fixed")) || allowed(["settlements","settlements","schedule","tasks","finance","inventory","utilities","learning"][index])) as [string,string][]}/>
     {allowed("schedule") && <section className="panel"><h2>오늘 일정</h2>{due.length ? <ul>{due.map(row=><li key={row.id}>{row.title}</li>)}</ul> : <p>등록된 일정이 없습니다.</p>}</section>}
   </>;
 }

@@ -1,3 +1,4 @@
+import {reimbursementError,reimbursementRule,reimbursementMonth} from "../features/finance/reimbursement.ts";
 import {voicePreferences} from "../lib/ai/preferences.ts";
 import {openingSchema} from "../features/finance/opening/model.ts";
 import {categoryList,ledgerEntrySchema} from "../features/finance/ledger/model.ts";
@@ -24,7 +25,7 @@ const decimal = (max:number,places:number,min=0)=>z.number().min(min).max(max).r
 });
 const money = decimal(999999999999.99,2);
 const quantity = decimal(999999999.999,3);
-const purpose = z.enum(["consumption","savings","investment"]);
+const purpose = z.enum(["consumption","savings","investment","reimbursement","movement"]);
 const timing = z.enum(["exact","approximate","unspecified"]);
 const utility = z.enum(["management","gas"]).nullable();
 const payment = z.strictObject({accountId:id.nullable(),method:z.enum(["transfer","debit","card"])});
@@ -33,11 +34,11 @@ const quote = z.strictObject({mode:z.enum(["fixed","variable","daily"]),amount:m
     ? (min===null && max===null || min!==null && max!==null && min<=max && (amount===null || amount>=min && amount<=max))
     : amount!==null && min===null && max===null);
 const rule = z.strictObject({
-  id,title,purpose,payment,quote,timing,day:z.number().int().min(1).max(31).nullable(),start:date,end:date.nullable(),
+  reimbursement:reimbursementRule.optional(),id,title,purpose,payment,quote,timing,day:z.number().int().min(1).max(31).nullable(),start:date,end:date.nullable(),
   active:z.boolean(),archived:z.boolean().optional(),utility,
 });
 const monthly = z.strictObject({
-  ruleId:id,month,title,purpose,payment,quote,timing,due:date.nullable(),utility,
+  reimbursement:reimbursementMonth.optional(),ruleId:id,month,title,purpose,payment,quote,timing,due:date.nullable(),utility,
   periodStart:date,periodEnd:date,paidOn:date.nullable(),paidAmount:money.nullable(),entryId:id.nullable().optional(),
 });
 const account = accountDetails.extend({id,archived:z.boolean().optional()});
@@ -62,7 +63,7 @@ const finance = z.strictObject({
   return rules.every(row=>!validateRule(row,rules) && (row.timing==="unspecified")===(row.day===null) && validPayment(row.payment,!!row.archived))
     && monthly.every(row=>rulesById.has(row.ruleId) && validPayment(row.payment,row.paidOn!==null) && (row.paidOn===null)===(row.paidAmount===null)
       && (row.timing==="unspecified")===(row.due===null) && (!row.due || row.due.startsWith(row.month))
-      && (!row.utility || row.purpose==="consumption") && readPeriod(row.periodStart,row.periodEnd))
+      && !reimbursementError(row) && (!row.utility || row.purpose==="consumption") && readPeriod(row.periodStart,row.periodEnd))
     && transfers.every(row=>validPayment(row.payment,true));
 });
 

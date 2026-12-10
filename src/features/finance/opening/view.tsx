@@ -1,5 +1,7 @@
 "use client";
 
+import {fixedReceivables} from "../reimbursement";
+
 import {useState} from "react";
 import {Button} from "@/components/ui/button";
 import type {Entry} from "../../modules";
@@ -146,8 +148,9 @@ export function OpeningView({state,ledger,settlements,baseball,subscriptions,uti
   const lifetimeInterest=priorInterest===null ? linkedInterest : combined(priorInterest,known(loans.map(row=>row.interest)));
   const assets=known(data.assets.map(row=>openingAssetBalance(row,state,actual)));
   const receivables=settlements.filter(row=>data.start && row.date<data.start);
-  const receivable=sumAmounts(settlements.map(balance));
-  const totalAssets=combined(assets,settlements.length ? receivable : null);
+  const recurring=fixedReceivables(state.monthly,today.slice(0,7),today);
+  const receivable=sumAmounts([...settlements.map(balance),recurring.balance]);
+  const totalAssets=combined(assets,settlements.length || recurring.balance ? receivable : null);
   const selectedYear=Number(month.slice(0,4)), selectedMonth=Number(month.slice(5));
   const monthEnd=month+"-"+new Date(Date.UTC(selectedYear,selectedMonth,0)).getUTCDate();
   const loanEstimate=known(data.loans.filter(row=>(!row.start || row.start<=monthEnd) && (!row.end || row.end>=month+"-01") &&

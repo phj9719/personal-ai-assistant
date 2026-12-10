@@ -34,6 +34,9 @@ function references(finance:FinanceState,subscriptions:Subscriptions) {
   return [
     ...finance.rules.map(row=>({id:row.payment.accountId,key:"rule:"+row.id,live:!row.archived,label:"고정 지출 설정 · "+row.title})),
     ...finance.monthly.map(row=>({id:row.payment.accountId,key:"monthly:"+monthlyKey(row),live:row.paidOn===null,label:"월별 예정 내역 · "+row.month+" · "+row.title})),
+    ...finance.monthly.flatMap(row=>(row.reimbursement?.receipts ?? []).map(receipt=>({
+      id:receipt.accountId,key:"fixed-refund:"+monthlyKey(row)+":"+receipt.id,live:false,label:"대납 정산 수령 · "+row.title,
+    }))),
     ...finance.transfers.map(row=>({id:row.payment.accountId,key:"transfer:"+row.id,live:false,label:row.title})),
     ...(finance.opening?.assets ?? []).map(row=>({id:row.accountId,key:"opening-asset:"+row.id,live:false,label:row.title})),
     ...(finance.opening?.cards ?? []).map(row=>({id:row.accountId,key:"opening-card:"+row.id,live:false,label:row.title})),
