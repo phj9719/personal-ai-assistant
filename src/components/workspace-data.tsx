@@ -141,6 +141,7 @@ export function useChatHistory():readonly [ChatSession[],(action:ChatAction)=>Pr
 function editLocalChat(sessions:ChatSession[],action:ChatAction) {
   if (action.action==="clear") return [];
   if (action.action==="delete") return sessions.filter(session=>session.id!==action.sessionId);
+  if (action.action==="replace-reply") return sessions.map(session=>session.id!==action.sessionId ? session : {...session,messages:session.messages.map(message=>message.id===action.messageId && message.role==="assistant" ? {...message,content:action.content} : message)});
   if (action.action==="rename") return sessions.map(session=>session.id===action.sessionId ? {...session,title:action.title} : session);
   const existing = sessions.find(session=>session.id===action.sessionId);
   const target = existing ?? (action.action==="start" ? {id:action.sessionId,title:action.title,messages:[]} : null);
@@ -151,6 +152,7 @@ function editLocalChat(sessions:ChatSession[],action:ChatAction) {
 }
 
 const labels:Record<Domain,string> = {
+  voice:"음성 및 AI 환경 설정",
   life:"일상 기록·돌아가며 결제",subscriptions:"구독 서비스·결제 이력",
   records:"일정·할 일·가계부 거래·재고·메모·개발·생활 기록",
   utilities:"거주 기간 및 공과금",finance:"고정 지출·저축·투자·결제수단",

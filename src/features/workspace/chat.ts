@@ -9,6 +9,7 @@ export const chatAction = z.discriminatedUnion("action",[
   z.strictObject({kind:z.literal("chat"),action:z.literal("start"),...session,...message,title:chatTitle}),
   z.strictObject({kind:z.literal("chat"),action:z.literal("send"),...session,...message}),
   z.strictObject({kind:z.literal("chat"),action:z.literal("reply"),...session,...message,replyTo:uuid}),
+  z.strictObject({kind:z.literal("chat"),action:z.literal("replace-reply"),...session,...message}),
   z.strictObject({kind:z.literal("chat"),action:z.literal("rename"),...session,title:chatTitle}),
   z.strictObject({kind:z.literal("chat"),action:z.literal("delete"),...session,confirmed:z.literal(true)}),
   z.strictObject({kind:z.literal("chat"),action:z.literal("clear"),confirmation:z.literal("전체 삭제")}),

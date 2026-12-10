@@ -143,3 +143,27 @@ docker compose --env-file .env.prod -p onharu-prod up -d web
 - [DB 설계](docs/DATABASE.md)
 - [UI 설계](docs/UI_DESIGN.md)
 - [개발 작업](docs/TASKS.md)
+
+## AI 채팅과 음성
+
+텍스트 채팅은 기존 Ollama 구성을 사용합니다. 답변은 생성 중 표시되며 완료된 답변만 저장합니다. 응답 길이는 최대 2,000자이며 최근 메시지 최대 10개를 문맥으로 사용합니다. 답변을 다시 생성하면 마지막 답변만 교체합니다.
+
+### 개발 환경에서 음성 인식 시작
+
+1. 기존 `.env.dev`에 `STT_ENABLED=true`를 추가합니다. 선택 설정의 기본값은 `STT_MODEL=small`, `STT_DEVICE=cpu`, `STT_COMPUTE_TYPE=int8`, `STT_CPU_THREADS=4`입니다.
+2. 기존 개발 DB를 유지한 채 아래 명령으로 음성 서비스와 WEB을 준비합니다. 안내는 저장소 루트 기준입니다.
+
+```powershell
+docker compose --env-file .env.dev -p onharu-dev --profile database up -d --wait db
+docker compose --env-file .env.dev -p onharu-dev --profile voice up -d --build stt
+docker compose --env-file .env.dev -p onharu-dev build web
+docker compose --env-file .env.dev -p onharu-dev stop web
+docker compose --env-file .env.dev -p onharu-dev run --rm --no-deps web node scripts/db.mjs migrate
+docker compose --env-file .env.dev -p onharu-dev up -d web
+```
+
+마이그레이션이 실패하면 원인을 해결하기 전 WEB을 시작하지 마세요. 운영에서는 기존 운영 백업을 확인한 뒤 위 명령의 환경 파일과 프로젝트를 `.env.prod`, `onharu-prod`로 바꿔 수동 적용합니다. 운영 DB 볼륨은 그대로 사용합니다.
+
+Docker가 Python 의존성과 최초 모델 파일을 내려받습니다. 브라우저나 Windows에 별도 인식 프로그램을 설치할 필요는 없습니다. 모델 다운로드가 제한된 곳에서는 이미 준비한 로컬 모델 디렉터리를 내부 캐시에 제공하고 `STT_MODEL`로 컨테이너 안의 경로를 지정할 수 있습니다. 사설 CA가 필요한 빌드에서는 `services/stt/Dockerfile`의 선택적 BuildKit `pip_ca` 시크릿으로 신뢰할 CA 묶음을 전달합니다. STT 포트는 호스트에 공개하지 않습니다. 개발·운영 모델 캐시도 Compose 프로젝트별로 분리됩니다. 메모리가 부족한 집 PC에서는 두 음성 서비스를 동시에 띄우는 대신 필요한 쪽을 선택하세요.
+
+마이크는 localhost 또는 Tailscale HTTPS에서 권한을 허용해야 합니다. 녹음 최대 60초·4MB, 사용자당 분당 8회, 서비스당 동시 추론 1건이며 전사 결과는 입력창에만 추가됩니다. 음성은 디스크에 저장하지 않습니다. 설정에서 인식 언어와 녹음 시간, 음성·속도·음량·높낮이를 바꿀 수 있습니다. 음성 응답은 브라우저가 제공하는 로컬 한국어 음성이 필요하며 자동 재생 기본값은 꺼짐입니다. 모바일에서 자동 재생이 제한되면 답변의 재생 버튼을 사용하세요.

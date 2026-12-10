@@ -1,9 +1,13 @@
 "use client";
 
+import Markdown from "react-markdown";
+import {jsonLines} from "@/lib/ai/stream";
+import {defaultVoice} from "@/lib/ai/preferences";
+import {VoiceRecorder,useSpeech} from "./voice";
 import { useRef, useState } from "react";
 import { ArrowUp, AudioLines, ChevronDown, CornerDownLeft, History, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
-import { useChatHistory } from "./workspace-data";
+import { useChatHistory,useWorkspaceData } from "./workspace-data";
 import { sendsOnEnter,type ChatAction } from "@/features/workspace/chat";
 import type { ChatSession,Message } from "@/features/workspace/data";
 
@@ -12,6 +16,9 @@ type SendAction = Extract<ChatAction,{action:"start"|"send"}>;
 type DialogState = {kind:"rename"|"delete";session:ChatSession} | {kind:"clear"};
 
 export function Chat() {
+  const [preferences]=useWorkspaceData("voice",defaultVoice);
+  const speech=useSpeech(preferences);
+  const [partial,setPartial]=useState("");
   const [sessions, edit] = useChatHistory();
   const [id, select] = useState<string>();
   const [draft, setDraft] = useState("");
@@ -31,6 +38,7 @@ export function Chat() {
   const last = session?.messages.at(-1);
 
   function chooseSession(sessionId?: string) {
+    speech.stop();
     select(sessionId);
     setDraft("");
     setError("");
@@ -39,21 +47,31 @@ export function Chat() {
     requestAnimationFrame(()=>composer.current?.focus());
   }
 
-  async function ask(context:Message[], sessionId:string, replyTo:string, controller:AbortController) {
+  async function ask(context:Message[], sessionId:string, replyTo:string, controller:AbortController,replacing?:string) {
     const deadline = AbortSignal.timeout(125000);
     const response = await fetch("/api/ai/chat",{
-      method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.any([controller.signal,deadline]),
-      body:JSON.stringify({messages:context.slice(-10).map(({role,content})=>({role,content}))}),
+      method:"POST",headers:{"Content-Type":"application/json",Accept:"application/x-ndjson"},signal:AbortSignal.any([controller.signal,deadline]),
+      body:JSON.stringify({style:preferences.style,messages:context.slice(-10).map(({role,content})=>({role,content}))}),
     });
-    const result = await response.json();
-    if (!response.ok || typeof result.content !== "string") {
-      setError(typeof result.error==="string" ? result.error : "AI 응답을 받지 못했습니다. 다시 시도해 주세요.");
+    if (!response.ok || !response.body) {
+      const result=await response.json().catch(()=>null);
+      setError(typeof result?.error==="string" ? result.error : "AI 응답을 받지 못했습니다. 다시 시도해 주세요.");
       return;
     }
-    if (controller.signal.aborted) throw controller.signal.reason;
-    if (!await edit({kind:"chat",action:"reply",sessionId,messageId:crypto.randomUUID(),replyTo,content:result.content})) {
-      setError("답변을 저장하지 못했습니다. 같은 메시지로 다시 시도해 주세요.");
+    let content="",done=false;
+    for await (const raw of jsonLines(response.body)) {
+      const frame=raw as {error?:string;delta?:string;done?:boolean};
+      if (typeof frame.error==="string") {setError(frame.error);return;}
+      if (typeof frame.delta==="string") {content+=frame.delta;setPartial(content);}
+      if (frame.done) done=true;
     }
+    if (controller.signal.aborted) throw controller.signal.reason;
+    if (!done || !content.trim()) throw new Error("Incomplete answer");
+    const messageId=replacing ?? crypto.randomUUID();
+    const stored=await edit(replacing ? {kind:"chat",action:"replace-reply",sessionId,messageId,content:content.trim()} :
+      {kind:"chat",action:"reply",sessionId,messageId,replyTo,content:content.trim()});
+    if (!stored) setError("답변을 저장하지 못했습니다. 같은 메시지로 다시 시도해 주세요.");
+    else if (preferences.tts && preferences.autoplay) speech.speak(messageId,content);
   }
 
   async function run(request:(controller:AbortController)=>Promise<void>) {
@@ -61,6 +79,7 @@ export function Chat() {
     const controller = new AbortController();
     activeRequest.current = controller;
     setPending(true);
+    setPartial("");
     setError("");
     try {
       await request(controller);
@@ -70,6 +89,7 @@ export function Chat() {
     } finally {
       activeRequest.current = null;
       setPending(false);
+      setPartial("");
     }
   }
 
@@ -163,7 +183,19 @@ export function Chat() {
       </details>
     </div>
     <div className="chat-body">
-      {session ? <div className="messages" aria-live="polite">{session.messages.map((message,index)=><div key={message.id ?? index} className={`message ${message.role}`}><span>{message.role === "user" ? "나" : "온하루"}</span><p>{message.content}</p></div>)}</div> :
+      {session ? <div className="messages" aria-live={pending ? "off" : "polite"}>{session.messages.map((message,index)=>{
+        const key=message.id ?? String(index);
+        return <div key={key} className={`message ${message.role}`}><span>{message.role==="user"?"나":"온하루"}</span>
+          {message.role==="user" ? <p>{message.content}</p> : <><div className="chat-markdown"><Markdown skipHtml disallowedElements={["img"]}>{message.content}</Markdown></div>
+            <div className="row-actions">
+              <Button variant="ghost" onClick={async ()=>{try {await navigator.clipboard.writeText(message.content);} catch {setError("답변을 복사하지 못했습니다.");}}}>복사</Button>
+              {preferences.tts && <Button variant="ghost" onClick={()=>speech.playing===key?speech.stop():speech.speak(key,message.content)}>{speech.playing===key?"음성 중지":"읽어주기"}</Button>}
+              {speech.playing===key && <Button variant="ghost" onClick={speech.toggle}>{speech.paused?"이어듣기":"일시정지"}</Button>}
+              {!pending && index===session.messages.length-1 && message.id && session.messages[index-1]?.role==="user" &&
+                <Button variant="ghost" onClick={()=>void run(controller=>ask(session.messages.slice(0,-1),session.id,session.messages[index-1].id ?? "",controller,message.id))}>답변 재생성</Button>}
+            </div></>}
+        </div>;
+      })}{partial && <div className="message assistant"><span>온하루</span><div className="chat-markdown"><Markdown skipHtml disallowedElements={["img"]}>{partial}</Markdown></div></div>}</div> :
         <div className="welcome">
           <span className="welcome-icon"><AudioLines size={32}/></span>
           <h1>오늘은 무엇을 도와드릴까요?</h1>
@@ -172,9 +204,12 @@ export function Chat() {
         </div>}
     </div>
     {pending && <p role="status">답변을 작성하고 있어요…</p>}
+    {speech.error && <p role="status">{speech.error}</p>}
     {error && <p className="alert" role="alert">{error}</p>}
     {!pending && (last?.role==="user" || (error && unsaved)) &&
       <div><Button variant="outline" onClick={retry}>같은 메시지로 다시 시도</Button></div>}
+    {preferences.stt && <VoiceRecorder preferences={preferences} disabled={pending}
+      append={text=>setDraft(current=>(current ? current+" "+text : text).slice(0,2000))}/>}
     <form className="composer" onSubmit={event=>{event.preventDefault();if (!composing.current) send(draft);}}>
       <textarea ref={composer} aria-label="메시지" aria-describedby="composer-shortcuts" placeholder="온하루에 메시지 보내기"
         value={draft} enterKeyHint="send" onChange={event=>setDraft(event.target.value)} maxLength={2000} rows={2}

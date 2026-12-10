@@ -17,10 +17,12 @@ export async function takeAISlot(user:Account,budget:number,signal:AbortSignal):
       const settings=await serviceSettings(client);
       if (!settings.ai_enabled || settings.maintenance) return {error:"현재 AI를 이용할 수 없습니다.",status:503};
       const row=(await client.query<{total:number;own:number;running:number;own_running:number}>(`
-        SELECT count(*)::int AS total,count(*) FILTER(WHERE user_id=$1)::int AS own,
+        WITH boundary AS (SELECT date_trunc('day',now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS starts)
+        SELECT count(*) FILTER(WHERE started_at>=starts)::int AS total,
+          count(*) FILTER(WHERE user_id=$1 AND started_at>=starts)::int AS own,
           count(*) FILTER(WHERE outcome='running' AND expires_at>now())::int AS running,
           count(*) FILTER(WHERE user_id=$1 AND outcome='running' AND expires_at>now())::int AS own_running
-        FROM ai_usage_logs WHERE started_at >= (date_trunc('day',now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul')
+        FROM ai_usage_logs CROSS JOIN boundary WHERE started_at>=starts
           OR (outcome='running' AND expires_at>now())`,[user.id])).rows[0];
       if (row.total>=settings.ai_global_daily || row.own>=(current.ai_limit ?? settings.ai_daily)) return {error:"오늘 AI 요청 한도에 도달했습니다.",status:429};
       if (row.running>=settings.ai_parallel || row.own_running) return null;

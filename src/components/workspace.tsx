@@ -7,6 +7,7 @@ import {financeTabs,type Menu as ServiceMenu} from "@/features/access/policy";
 import { screens } from "@/features/navigation";
 import { sampleRecords } from "@/features/modules";
 import { RecordsView, Summary } from "./records-view";
+import {VoiceSettings} from "./voice";
 import { Chat } from "./chat";
 import { accountSuggestions, financeStatistics, initialFinance } from "@/features/finance/model";
 import {linkedError,receivableStats} from "@/features/settlements/model";
@@ -122,6 +123,7 @@ function Settings({theme,setTheme,logout,showHolidays,setShowHolidays,showAI}:{s
       {logout}
     </section>
     <BrowserImport/>
+    {showAI && <VoiceSettings/>}
     {showAI && <section className="panel settings">
       <h2>메모리</h2>
       <form onSubmit={async event=>{

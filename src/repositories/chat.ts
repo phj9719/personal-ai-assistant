@@ -53,6 +53,12 @@ export async function changeChat(client:PoolClient,userId:string,action:ChatActi
       await client.query("DELETE FROM chat_sessions WHERE id=$1 AND user_id=$2",[action.sessionId,userId]);
     } else if (action.action==="rename") {
       await client.query("UPDATE chat_sessions SET title=$3 WHERE id=$1 AND user_id=$2",[action.sessionId,userId,action.title]);
+    } else if (action.action==="replace-reply") {
+      const updated=await client.query(`UPDATE chat_messages SET content=$4
+        WHERE user_id=$1 AND session_id=$2 AND id=$3 AND role='assistant'
+        AND id=(SELECT id FROM chat_messages WHERE user_id=$1 AND session_id=$2 AND role IN ('user','assistant')
+          ORDER BY created_at DESC,position DESC LIMIT 1)`,[userId,action.sessionId,action.messageId,action.content]);
+      if (!updated.rowCount) return null;
     } else {
       const replyTo = action.action==="reply" ? action.replyTo : null;
       if (replyTo) {

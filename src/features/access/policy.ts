@@ -21,7 +21,7 @@ export function resolveMenus(menus:Menu[],overrides:Grants,groups:Grants[]) {
   }
   return menus.filter(menu=>allowed(menu.code));
 }
-const accessFor:Partial<Record<Domain,string>>={chat:"assistant",memories:"assistant",utilities:"utilities",baseball:"baseball",life:"life",settlements:"settlements",subscriptions:"subscriptions"};
+const accessFor:Partial<Record<Domain,string>>={voice:"assistant",chat:"assistant",memories:"assistant",utilities:"utilities",baseball:"baseball",life:"life",settlements:"settlements",subscriptions:"subscriptions"};
 export function domainAllowed(domain:Domain,menus:Set<string>) {
   if (domain==="records") return Object.keys(emptyData.records).some(code=>menus.has(code));
   if (domain==="finance") return menus.has("finance");

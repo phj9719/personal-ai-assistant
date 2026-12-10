@@ -28,6 +28,38 @@ export async function POST(request: Request) {
   let succeeded=false;
   const deadline = AbortSignal.timeout(budget);
   const signal = AbortSignal.any([request.signal,deadline]);
+  if (request.headers.get("accept")==="application/x-ndjson") {
+    const cancel=new AbortController();
+    const streamSignal=AbortSignal.any([signal,cancel.signal]);
+    const encoder=new TextEncoder();
+    return new Response(new ReadableStream({
+      async start(controller) {
+        const send=(frame:object)=>{if (!cancel.signal.aborted) controller.enqueue(encoder.encode(JSON.stringify(frame)+"\n"));};
+        try {
+          let content="";
+          const style=parsed.body && typeof parsed.body==="object" && "style" in parsed.body && parsed.body.style==="concise" ? "concise" : "standard";
+          for await (const chunk of provider.stream(input.data.messages,streamSignal,style)) {
+            streamSignal.throwIfAborted();
+            const delta=chunk.slice(0,Math.max(0,2000-content.length));
+            content+=delta;
+            if (delta) send({delta});
+            if (content.length>=2000) break;
+          }
+          streamSignal.throwIfAborted();
+          if (!content.trim()) throw new Error("Empty reply");
+          succeeded=true;
+          send({done:true});
+        } catch(error) {
+          const failure=aiFailure(error,deadline.aborted ? "timeout" : streamSignal.aborted ? "cancelled" : undefined);
+          send({error:failure.message});
+        } finally {
+          if (user && slot) await finishAI(user.id,slot.id,succeeded,Math.round(performance.now()-started)).catch(()=>console.warn("AI usage write failed"));
+          if (!cancel.signal.aborted) controller.close();
+        }
+      },
+      cancel(){cancel.abort();},
+    }),{headers:{"Content-Type":"application/x-ndjson","Cache-Control":"no-store, no-transform","X-Accel-Buffering":"no"}});
+  }
   try {
     const content=await provider.reply(input.data.messages,signal);
     succeeded=true;

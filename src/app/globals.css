@@ -298,3 +298,8 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 }
 .sidebar nav .sub-menu {padding-inline-start:35px}
 .service-notice {white-space:pre-wrap;overflow-wrap:anywhere}
+
+.chat-markdown {min-width:0;overflow-wrap:anywhere}
+.chat-markdown pre {max-width:100%;overflow:auto;white-space:pre;padding:8px;background:var(--surface)}
+.chat-markdown ul,.chat-markdown ol {padding-inline-start:1.5em;list-style:revert}
+.voice-controls {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
