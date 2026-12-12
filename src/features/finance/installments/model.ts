@@ -27,11 +27,12 @@ export function purchasePlan(row:Entry) {
 export type PurchasePlan=NonNullable<ReturnType<typeof purchasePlan>>;
 export const installmentHistory=(payments:Payment[],id:string)=>payments.filter(row=>row.kind==="installment" && row.targetId===id);
 
-function apportioned(total:number,parts:number,index:number) {
-  return Math.floor(total/parts)+(index<total%parts ? 1 : 0);
+export function apportioned(total:number,parts:number,index:number) {
+  const base=Math.floor(total/parts);
+  return index===parts-1 ? total-base*(parts-1) : base;
 }
 
-function dueAt(first:string,index:number) {
+export function dueAt(first:string,index:number) {
   const value=new Date(first+"T00:00:00Z");
   const day=value.getUTCDate();
   value.setUTCDate(1);

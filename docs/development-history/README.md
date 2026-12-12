@@ -14,6 +14,8 @@
 6. [로그인 편의와 세션 유지](06-login-convenience.md)
 7. [비밀번호 표시 아이콘 공통화](07-password-visibility.md)
 8. [현금 결제수단과 자산 이동](08-cash-accounts.md)
+9. [가계부 CSV 가져오기와 할부 관리](09-ledger-import-and-installments.md)
+10. [Windows 배포 명령 개선](10-deploy-automation.md)
 
 ## 날짜별 타임라인
 
@@ -30,12 +32,15 @@
 | 2026-12-03 | 가계부 카드 할부 연계, 다중 사용자 및 관리자 기능 | `029b0e1`, `797e5b7` |
 | 2026-12-07 | 개발 기록 정책과 이력 소급 정리 | 이 문서를 처음 추가한 커밋 |
 | 2026-12-09 | 터미널 비밀번호 초기화, 최소 8자, 사용자 화면 기술 문구 정리 | 아래 기록을 추가한 커밋의 Git blame 참조 |
+| 2026-12-09 | Windows PowerShell 수동 배포 절차 추가 | [수동 배포 기록](01-foundation-platform.md#windows-powershell-수동-배포--2026-12-09) |
 
 | 2026-12-10 | AI 채팅·음성과 시스템 안정화 점검 | [채팅·음성 기록](04-voice-and-stability.md) |
 | 2026-12-10 | 고정지출 반복 대납 및 가계부·생활 분석 소비 집계 | [반복 대납 기록](05-recurring-reimbursements.md) |
 | 2026-12-12 | 이메일 저장, 비밀번호 관리자 지원 및 30일 자동 로그인 | [로그인 기록](06-login-convenience.md) |
 | 2026-12-12 | 로그인·회원가입·비밀번호 변경의 눈 아이콘 적용 | [비밀번호 입력 기록](07-password-visibility.md) |
 | 2026-12-12 | 현금 결제수단, 정산·CSV 연결, 자산 이동 | [현금 결제수단 기록](08-cash-accounts.md) |
+| 2026-12-12 | 가계부 CSV 매핑과 카드 할부 현황 개선 | [가계부 기록](09-ledger-import-and-installments.md) |
+| 2026-12-12 | Windows 배포 명령과 선택적 빌드 | [배포 기록](10-deploy-automation.md) |
 
 ## 다음 기록에 사용할 항목
 

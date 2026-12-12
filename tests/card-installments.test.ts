@@ -7,7 +7,7 @@ import {actualFlows,actualTotals,financeLinkError} from "../src/features/finance
 import {blankDetails,ledgerEntrySchema} from "../src/features/finance/ledger/model.ts";
 import {exportLedger,parseLedgerImport} from "../src/features/finance/ledger/import.ts";
 import {tableRows} from "../src/features/shared/import.ts";
-import {blankOpening,openingSchema,type Opening} from "../src/features/finance/opening/model.ts";
+import {blankOpening,cardSummary,openingInstallmentSchedule,openingSchema,type Opening} from "../src/features/finance/opening/model.ts";
 
 const {baseball,subscriptions}=emptyData;
 const card={...blankDetails,method:"card" as const};
@@ -34,13 +34,13 @@ test("validates card-only installment terms and round trips them through CSV wit
 test("preserves the month-end anchor and redistributes only unpaid principal and estimated interest",()=>{
   const plan=purchasePlan(purchase)!;
   assert.deepEqual(installmentSchedule(plan,[]),[
-    {round:1,due:"2026-01-31",principal:3334,interest:101},
+    {round:1,due:"2026-01-31",principal:3333,interest:100},
     {round:2,due:"2026-02-28",principal:3333,interest:100},
-    {round:3,due:"2026-03-31",principal:3333,interest:100},
+    {round:3,due:"2026-03-31",principal:3334,interest:101},
   ]);
   assert.deepEqual(installmentSchedule(plan,[first]),[
-    {round:2,due:"2026-02-28",principal:3330,interest:96},
-    {round:3,due:"2026-03-31",principal:3330,interest:95},
+    {round:2,due:"2026-02-28",principal:3330,interest:95},
+    {round:3,due:"2026-03-31",principal:3330,interest:96},
   ]);
   assert.deepEqual(installmentSummary(plan,[first,payoff]),{paid:10000,interest:160,cash:10160,remaining:0,completed:3,roundsLeft:0});
   assert.deepEqual(installmentSchedule(plan,[first,payoff]),[]);
@@ -70,4 +70,24 @@ test("counts purchase consumption separately from installment principal, interes
   assert.deepEqual([result.consumption,result.installmentConsumption,result.singleConsumption,result.financialCost,result.outflow,result.installmentOutflow,result.singleOutflow],
     [15000,10000,5000,160,15160,10160,5000]);
   assert.equal(rows.some(row=>row.id===withdrawal.id),false);
+});
+
+test("남은 회차를 원 단위로 절사하고 마지막 회차에서 차액을 정산한다",()=>{
+  const plan=purchasePlan({...purchase,amount:100})!;
+  const rows=installmentSchedule(plan,[]);
+  assert.deepEqual(rows.map(row=>row.principal),[33,33,34]);
+  assert.equal(rows.reduce((sum,row)=>sum+row.principal,0),100);
+});
+
+
+test("기존 카드 할부의 잔액, 예정 회차, 실제 부분 상환을 별도 추적한다",()=>{
+  const card:Opening["cards"][number]={id:"old",title:"가상 이전 카드",accountId:"card1",date:"2025-12-31",due:"2026-01-31",
+    total:9000,paid:null,balance:5000,unbilled:null,monthly:1600,installments:6,completed:3,interest:0,interestType:"free",note:""};
+  const actual:Opening["payments"][number]={id:"part",targetId:card.id,kind:"card",date:"2026-01-15",principal:500,interest:0,installments:0,entryId:null,note:""};
+  const opening={...blankOpening,cards:[card],payments:[actual]};
+  assert.ok(openingSchema.safeParse(opening).success);
+  assert.deepEqual(cardSummary(opening,card),{completed:3,remaining:4500,paid:4500,installments:3});
+  assert.deepEqual(openingInstallmentSchedule(opening,card).map(row=>[row.due,row.principal]),[
+    ["2026-01-31",1600],["2026-02-28",1600],["2026-03-31",1300]]);
+  assert.equal(openingSchema.safeParse({...opening,payments:[{...actual,principal:5001}]}).success,false);
 });

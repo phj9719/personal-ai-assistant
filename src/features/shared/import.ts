@@ -1,6 +1,6 @@
 import Papa from "papaparse";
 
-export function tableRows(input:string) {
+export function tableRows(input:string,normalizeHeader?:(value:string)=>string) {
   const text=input.trimStart();
   const first=text.split(/\r?\n/,1)[0];
   let rows:string[][];
@@ -13,6 +13,13 @@ export function tableRows(input:string) {
     rows=file.data;
   }
   const header=rows.shift()?.map(value=>value.trim()) ?? [];
+  if (normalizeHeader) {
+    const fields=header.map(normalizeHeader).filter(Boolean);
+    if (new Set(fields).size!==fields.length) throw new Error("같은 이름의 열이 여러 개 있습니다.");
+    if (rows.some(row=>row.slice(header.length).some(cell=>cell.trim()))) {
+      throw new Error("머리글보다 많은 열이 있습니다. 쉼표가 포함된 값은 따옴표로 감싸 주세요.");
+    }
+  }
   return rows.filter(row=>row.some(cell=>cell.trim())).map(row=>Object.fromEntries(header.map((key,index)=>[key,row[index]?.trim() ?? ""])));
 }
 export function tableDate(value:string) {

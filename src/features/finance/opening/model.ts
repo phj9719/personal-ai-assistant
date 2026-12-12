@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {installmentPaymentError,purchasePlan} from "../installments/model.ts";
+import {apportioned,dueAt,installmentPaymentError,purchasePlan} from "../installments/model.ts";
 import {date,id,name,text,unique,won} from "../../shared/data.ts";
 import type {Entry} from "../../modules.ts";
 import type {FinanceState} from "../model.ts";
@@ -25,9 +25,13 @@ export const openingLoanSchema=z.strictObject({id,title:name,institution:text,lo
   (row.initial===null || row.remaining===null || row.remaining<=row.initial));
 export const openingRateSchema=z.strictObject({id,loanId:id,date,rate:z.number().min(0).max(100),note:text});
 export const openingCardSchema=z.strictObject({id,title:name,accountId:id,date,due:optionalDate,total:nullableMoney,paid:nullableMoney,
-  unbilled:nullableMoney,monthly:nullableMoney.optional(),installments:count,completed:count,interest:nullableMoney,note:text,
+  unbilled:nullableMoney,monthly:nullableMoney.optional(),balance:won.nullable().optional(),
+  interestType:z.enum(["free","interest","partial","unknown"]).nullable().optional(),installments:count,completed:count,interest:nullableMoney,note:text,
 }).refine(row=>(row.total===null || row.paid===null || row.paid<=row.total) &&
-  (row.installments===null || row.completed===null || row.completed<=row.installments));
+  (row.installments===null || row.completed===null || row.completed<=row.installments) &&
+  (row.balance==null || (row.total===null || row.balance<=row.total) &&
+    (row.total===null || row.paid===null || row.balance===row.total-row.paid)) &&
+  (row.interestType!=="free" || !row.interest));
 export const openingPaymentSchema=z.strictObject({id,targetId:id,kind:z.enum(["loan","card","installment"]),date,principal:won,interest:won,
   installments:count,priorInterest:won.optional(),entryId:id.nullable(),note:text,
 }).refine(row=>row.principal+row.interest>0 && (row.kind!=="loan" ? !row.priorInterest : row.installments===null && (row.priorInterest ?? 0)<=row.interest));
@@ -55,7 +59,7 @@ export const openingSchema=openingFields.refine(data=>{
       return !!target && row.date>target.date;
     }) && data.loans.every(row=>(row.remaining===null || totalPaid(data,row.id,"loan","principal")<=row.remaining) &&
       (row.unpaidInterest===null || totalPaid(data,row.id,"loan","priorInterest")<=row.unpaidInterest)) &&
-    data.cards.every(row=>(row.total===null || row.paid===null || totalPaid(data,row.id,"card","principal")<=row.total-row.paid) &&
+    data.cards.every(row=>(cardSummary(data,row).remaining===null || cardSummary(data,row).remaining!>=0) &&
       (row.installments===null || row.completed===null || totalPaid(data,row.id,"card","installments")<=row.installments-row.completed));
 });
 export const blankOpening:Opening = {start:null,asOf:null,history:[],assets:[],loans:[],cards:[],rates:[],payments:[]};
@@ -77,9 +81,28 @@ export function loanSummary(data:Opening,row:Opening["loans"][number],finance:Fi
 export function cardSummary(data:Opening,row:Opening["cards"][number]) {
   const paid=totalPaid(data,row.id,"card","principal");
   const count=totalPaid(data,row.id,"card","installments");
-  return {completed:row.completed===null ? null : row.completed+count,paid:row.paid===null ? null : row.paid+paid,
-    remaining:row.total===null || row.paid===null ? null : row.total-row.paid-paid,
+  const base=row.balance ?? (row.total===null || row.paid===null ? null : row.total-row.paid);
+  const priorPaid=row.paid ?? (row.total!==null && base!==null ? row.total-base : null);
+  return {completed:row.completed===null ? null : row.completed+count,paid:priorPaid===null ? null : priorPaid+paid,
+    remaining:base===null ? null : base-paid,
     installments:row.installments===null || row.completed===null ? null : row.installments-row.completed-count};
+}
+
+export function openingInstallmentSchedule(data:Opening,row:Opening["cards"][number]) {
+  const summary=cardSummary(data,row);
+  const rounds=summary.installments;
+  if (!rounds || !row.installments || summary.remaining===null || summary.remaining<=0) return [];
+  const remaining=summary.remaining;
+  const used=(summary.completed ?? 0)-(row.completed ?? 0);
+  const target=row.monthly!=null && row.monthly>0 ? Math.min(Math.floor(row.monthly),Math.floor(remaining/Math.max(1,rounds-1))) : null;
+  const actualInterest=totalPaid(data,row.id,"card","interest");
+  const interest=row.interestType==="free" ? 0 : !row.interestType || row.interest===null ? null : Math.max(0,row.interest-actualInterest);
+  return Array.from({length:rounds},(_,index)=>({
+    round:(summary.completed ?? 0)+index+1,
+    due:row.due ? dueAt(row.due,used+index) : null,
+    principal:target===null ? apportioned(remaining,rounds,index) : index===rounds-1 ? remaining-target*index : target,
+    interest:interest===null ? null : apportioned(interest,rounds,index),
+  }));
 }
 
 function partitioned(rows:Opening["history"]) {

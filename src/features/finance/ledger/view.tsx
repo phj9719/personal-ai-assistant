@@ -2,14 +2,15 @@
 
 import {useState} from "react";
 import {Button} from "@/components/ui/button";
-import {Editor,Input,TableImport,download,field,options} from "../../shared/panel";
+import {Editor,Input,download,field,options} from "../../shared/panel";
 import {parseNumber} from "../../utilities/model";
 import {cardModes,installmentHistory,installmentPaymentError,interestTypes,purchaseMode,purchasePlan} from "../installments/model";
 import {AccountForm} from "../forms";
 import {accountLabel,type Account,type FinanceState,type Method} from "../model";
 import type {Entry} from "../../modules";
 import {Categories} from "./categories";
-import {exportLedger,parseLedgerImport} from "./import";
+import {LedgerImportView} from "./import-view";
+import {exportLedger} from "./import";
 import {accountKind,blankDetails,blankFilters,categoryLabels,directions,expenseMethods,incomeMethods,ledgerAccount,ledgerEntrySchema,matchesLedger,
   methodLabels,roles,type Category,type Direction,type LedgerDetails,type LedgerFilters} from "./model";
 
@@ -90,13 +91,7 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
   if (page==="import") return <>
     <div className="row-actions"><Button variant="outline" onClick={()=>setPage("list")}>거래 목록으로</Button>
       <Button variant="outline" onClick={()=>download(exportLedger([],categories,accounts),"onharu-ledger-template.csv","text/csv;charset=utf-8")}>CSV 양식 받기</Button></div>
-    <TableImport hint="등록한 결제수단과 분류는 이름 또는 ID로 매핑됩니다. 오류와 중복 행은 미리보기에서 확인할 수 있습니다."
-      parse={raw=>parseLedgerImport(raw,accounts,categories,rows)} keyFor={row=>row.importKey}
-      apply={async next=>{
-        const ids=new Set(rows.map(row=>row.id));
-        if (next.some(row=>ids.has(row.id))) return false;
-        return save([...rows,...next.map(({importKey,...row})=>{void importKey;return row;})]);
-      }}/>
+    <LedgerImportView rows={rows} accounts={accounts} categories={categories} save={save} saveCategories={saveCategories}/>
   </>;
   return <>
     <div className="finance-heading"><h1>수입·지출 내역</h1><div className="row-actions">

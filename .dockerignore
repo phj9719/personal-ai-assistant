@@ -3,3 +3,11 @@
 node_modules
 .env*
 *.tsbuildinfo
+
+docs
+tests
+deploy.ps1
+*.cmd
+services
+README.md
+AGENTS.md
