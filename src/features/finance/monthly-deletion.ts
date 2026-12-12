@@ -4,9 +4,12 @@ import type {Subscriptions} from "../subscriptions/model.ts";
 import type {Monthly} from "./model.ts";
 
 const month = z.string().refine(validMonth);
+const ruleId=z.string().min(1).max(100);
+const ruleIds=z.array(ruleId).min(1).max(12000).refine(ids=>new Set(ids).size===ids.length);
 export const monthlyDeletion = z.discriminatedUnion("mode",[
-  z.strictObject({mode:z.literal("single"),month,ruleId:z.string().min(1).max(100),confirmPaid:z.literal(true).optional()}),
-  z.strictObject({mode:z.literal("unpaid"),month}),
+  z.strictObject({mode:z.literal("single"),month,ruleId,confirmPaid:z.literal(true).optional()}),
+  z.strictObject({mode:z.literal("unpaid"),month,ruleIds:ruleIds.optional()}),
+  z.strictObject({mode:z.literal("selected"),month,ruleIds}),
 ]);
 
 export type MonthlyDeletion = z.infer<typeof monthlyDeletion>;
@@ -16,7 +19,9 @@ export function monthlyKey(row:Pick<Monthly,"month"|"ruleId">) {
 }
 
 export function monthlyDeletionTargets(rows:Monthly[],target:MonthlyDeletion) {
-  return rows.filter(row=>row.month===target.month && (target.mode==="single" ? row.ruleId===target.ruleId : row.paidOn===null));
+  const ids=target.mode==="single" ? null : target.ruleIds && new Set(target.ruleIds);
+  return rows.filter(row=>row.month===target.month &&
+    (target.mode==="single" ? row.ruleId===target.ruleId : row.paidOn===null && (!ids || ids.has(row.ruleId))));
 }
 
 export function monthlyDeletionBlock(row:Monthly,subscriptions:Subscriptions) {
@@ -41,7 +46,8 @@ export function validateMonthlyDeletion(previous:Monthly[],next:Monthly[],subscr
 
   const requested = monthlyDeletionTargets(previous,target);
   const keys = new Set(requested.map(monthlyKey));
-  if (!requested.length || removed.length!==requested.length || removed.some(row=>!keys.has(monthlyKey(row)))) {
+  const expectedCount=target.mode==="single" ? 1 : target.ruleIds?.length ?? requested.length;
+  if (!requested.length || requested.length!==expectedCount || removed.length!==requested.length || removed.some(row=>!keys.has(monthlyKey(row)))) {
     return "삭제 대상이 변경되었습니다. 월별 내역을 다시 확인해 주세요.";
   }
   for (const row of requested) {

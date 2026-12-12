@@ -16,6 +16,7 @@
 8. [현금 결제수단과 자산 이동](08-cash-accounts.md)
 9. [가계부 CSV 가져오기와 할부 관리](09-ledger-import-and-installments.md)
 10. [Windows 배포 명령 개선](10-deploy-automation.md)
+11. [월별 고정지출 선택 생성과 삭제](11-monthly-expense-selection.md)
 
 ## 날짜별 타임라인
 
@@ -42,6 +43,7 @@
 | 2026-12-12 | 가계부 CSV 매핑과 카드 할부 현황 개선 | [가계부 기록](09-ledger-import-and-installments.md) |
 | 2026-12-12 | Windows 배포 명령과 선택적 빌드 | [배포 기록](10-deploy-automation.md) |
 | 2026-12-12 | 운영 배포 확인을 Y/N으로 간소화 | [배포 확인 기록](10-deploy-automation.md#운영-배포-확인-입력-개선) |
+| 2026-12-12 | 월별 고정지출 선택 생성과 미납 내역 선택 삭제 | [월별 고정지출 기록](11-monthly-expense-selection.md) |
 
 ## 다음 기록에 사용할 항목
 

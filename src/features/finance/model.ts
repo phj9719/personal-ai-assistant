@@ -107,6 +107,15 @@ export function createMonth(rules:Rule[], rows:Monthly[], month:string) {
   return [...rows,...created];
 }
 
+export function monthlyGenerationCandidates(state:Pick<FinanceState,"accounts"|"rules"|"monthly">,subscriptions:Subscriptions,month:string) {
+  const archived=new Set(state.accounts.filter(account=>account.archived).map(account=>account.id));
+  const linked=new Set(subscriptions.services.map(service=>service.ruleId));
+  const rules=state.rules.filter(rule=>!linked.has(rule.id)).map(rule=>
+    rule.payment.accountId && archived.has(rule.payment.accountId)
+      ? {...rule,payment:{...rule.payment,accountId:null}} : rule);
+  return createMonth(rules,state.monthly,month).slice(state.monthly.length);
+}
+
 export function invoice(row:Monthly, utility:UtilityState) {
   if (!row.utility) return null;
   const bill = utility.bills.find(bill=>bill.kind===row.utility && bill.month===row.month && bill.scope==="personal");

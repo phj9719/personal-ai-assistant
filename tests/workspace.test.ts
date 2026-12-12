@@ -129,7 +129,11 @@ test("accepts only scoped monthly deletion confirmations for finance writes",()=
   const base = {domain:"finance",revision:1,value:initialFinance(today)};
   assert.ok(writeRequest.safeParse({...base,monthlyDeletion:{mode:"unpaid",month:"2026-11"}}).success);
   assert.ok(writeRequest.safeParse({...base,monthlyDeletion:{mode:"single",month:"2026-11",ruleId:"fixture",confirmPaid:true}}).success);
+  assert.ok(writeRequest.safeParse({...base,monthlyDeletion:{mode:"selected",month:"2026-11",ruleIds:["fixture"]}}).success);
   for (const monthlyDeletion of [
+    {mode:"selected",month:"2026-11",ruleIds:[]},
+    {mode:"selected",month:"2026-11",ruleIds:["fixture","fixture"]},
+    {mode:"selected",month:"2026-11",ruleIds:["fixture"],confirmPaid:true},
     {mode:"unpaid",month:"2026-11",confirmPaid:true},
     {mode:"unpaid",month:"2026-13"},
     {mode:"single",month:"2026-11"},

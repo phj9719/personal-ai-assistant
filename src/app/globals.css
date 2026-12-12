@@ -331,3 +331,6 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 
 .finance-memo {grid-column:1 / -1}
 .finance-memo textarea {min-height:90px}
+
+.monthly-picker-rows li {display:block}
+.monthly-picker-rows label {overflow-wrap:anywhere}

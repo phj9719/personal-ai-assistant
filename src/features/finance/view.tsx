@@ -13,9 +13,10 @@ import type { Records } from "../modules";
 import { validMonth, type UtilityState } from "../utilities/model";
 import { monthlyDeletionBlock, monthlyDeletionTargets, monthlyKey, type MonthlyDeletion } from "./monthly-deletion";
 import { accountUsage, changeAccount } from "./account-management";
+import {MonthlyPicker} from "./monthly-picker";
 import { AccountForm, MonthlyForm, RuleForm, TransferForm } from "./forms";
 import {
-  accountKinds, accountLabel, createMonth, estimateTotals, expected, financeStatistics, invoice, links,
+  accountKinds, accountLabel, monthlyGenerationCandidates, estimateTotals, expected, financeStatistics, invoice, links,
   methods, modes, outstanding, purposes, type Account, type FinanceState, type Monthly, type Payment, type Rule, type Transfer,
 } from "./model";
 
@@ -108,6 +109,9 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
   const [month,setMonth] = useState(today.slice(0,7));
   const [editing,setEditing] = useState<Editor|null>(null);
   const [removing,setRemoving] = useState<Removal|null>(null);
+  const [monthlyPicker,setMonthlyPicker] = useState<"create"|"delete"|null>(null);
+  const [deletingMonthly,setDeletingMonthly] = useState(false);
+  const [deletionError,setDeletionError] = useState("");
   const [removingMonthly,setRemovingMonthly] = useState<MonthlyDeletion|null>(null);
   const removedAccount = removing?.kind==="account" ? state.accounts.find(row=>row.id===removing.id) : undefined;
   const usage = removedAccount ? accountUsage(state,subscriptions,removedAccount.id,records.finance,settlements) : undefined;
@@ -118,7 +122,13 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
   const selectedForRemoval = removingMonthly ? monthlyDeletionTargets(state.monthly,removingMonthly) : [];
   const single = removingMonthly?.mode==="single" ? selectedForRemoval[0] : undefined;
   const paid = !!single && single.paidOn!==null;
-  const block = single ? monthlyDeletionBlock(single,subscriptions) : "";
+  const ids=removingMonthly?.mode==="single" ? undefined : removingMonthly?.ruleIds;
+  const block = ids && ids.length!==selectedForRemoval.length ? "삭제 대상이 변경되었습니다. 월별 내역을 다시 확인해 주세요." :
+    selectedForRemoval.map(row=>monthlyDeletionBlock(row,subscriptions)).find(Boolean) ?? "";
+  const confirmRemoval=(target:MonthlyDeletion|null)=>{
+    setDeletionError("");
+    setRemovingMonthly(target);
+  };
   const transfers = state.transfers.filter(row=>row.date.startsWith(month));
   const settledSaving = state.monthly.filter(row=>["savings","investment"].includes(row.purpose) && row.paidOn?.slice(0,7)===month);
   const [drilldown,setDrilldown] = useState<LedgerFilters|undefined>();
@@ -179,21 +189,13 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
           ]}/>
           <section className="panel">
             <div className="finance-heading"><h2>월별 예정·납부 내역</h2><div className="row-actions">
-              <Button disabled={!validMonth(month)} onClick={async ()=>{
-                const archived = new Set(state.accounts.filter(account=>account.archived).map(account=>account.id));
-                const rules = state.rules.filter(rule=>!subscriptions.services.some(row=>row.ruleId===rule.id)).map(rule=>
-                  rule.payment.accountId && archived.has(rule.payment.accountId)
-                    ? {...rule,payment:{...rule.payment,accountId:null}} : rule);
-                const monthly = createMonth(rules,state.monthly,month);
-                const added = monthly.length-state.monthly.length;
-                if (added && !await save({...state,monthly})) return;
-                setStatus(added ? added+"건의 예정 내역을 생성했습니다." : "새로 생성할 예정 내역이 없습니다.");
-              }}>이 달 예정 내역 생성</Button>
-              <Button variant="outline" disabled={!unpaid.length} onClick={()=>setRemovingMonthly(bulkTarget)}>이달 예정 내역 삭제</Button>
+              <Button disabled={!validMonth(month)} onClick={()=>setMonthlyPicker("create")}>이 달 예정 내역 생성</Button>
+              <Button variant="outline" disabled={!unpaid.length} onClick={()=>setMonthlyPicker("delete")}>예정 내역 선택 삭제</Button>
+              <Button variant="outline" disabled={!unpaid.length} onClick={()=>confirmRemoval({...bulkTarget,ruleIds:unpaid.map(row=>row.ruleId)})}>이달 예정 내역 삭제</Button>
             </div></div>
             <MonthlyList rows={rows} accounts={state.accounts} utilities={utilities} onEdit={row=>setEditing({kind:"monthly",row})}
               onReimbursement={row=>{setFocused(monthlyKey(row));if (available.includes(5)) setTab(5);}}
-              onDelete={row=>setRemovingMonthly({mode:"single",month:row.month,ruleId:row.ruleId})}/>
+              onDelete={row=>confirmRemoval({mode:"single",month:row.month,ruleId:row.ruleId})}/>
           </section>
           {focused && reimbursements}
           <section className="panel">
@@ -257,31 +259,58 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
       if (issue) throw new Error(issue);
       if (await save(next)) close();
     }}/>}
-    {removingMonthly && <dialog ref={node=>{if (node && !node.open) node.showModal();}} onCancel={()=>setRemovingMonthly(null)} className="dialog" aria-labelledby="monthly-remove-title">
-      <h2 id="monthly-remove-title">{removingMonthly.mode==="unpaid" ? "이달 예정 내역 삭제" : "월별 내역 삭제"}</h2>
+    {monthlyPicker && <MonthlyPicker key={monthlyPicker+month} month={month} mode={monthlyPicker} close={()=>setMonthlyPicker(null)}
+      items={monthlyPicker==="create" ? [
+        ...monthlyGenerationCandidates(state,subscriptions,month).map(row=>({row})),
+        ...rows.map(row=>({row,disabledReason:row.paidOn ? "생성 완료 · 납부 완료" : "생성 완료"})),
+      ] : rows.map(row=>({row,disabledReason:row.paidOn ? "납부 완료" : monthlyDeletionBlock(row,subscriptions)}))}
+      describe={row=><>예상 {estimate(expected(row))} · 예정일 {row.due ? (row.timing==="approximate" ? "약 " : "")+row.due : "미지정"}
+        <br/>{paymentLabel(row.payment,state.accounts)}</>}
+      apply={async selected=>{
+        if (monthlyPicker==="delete") {
+          confirmRemoval({mode:"selected",month,ruleIds:selected.map(row=>row.ruleId)});
+        } else {
+          if (!await save({...state,monthly:[...state.monthly,...selected]})) return false;
+          setStatus(selected.length+"건의 예정 내역을 생성했습니다.");
+        }
+        setMonthlyPicker(null);
+        return true;
+      }}/>}
+    {removingMonthly && <dialog ref={node=>{if (node && !node.open) node.showModal();}} onCancel={event=>{event.preventDefault();if (!deletingMonthly) confirmRemoval(null);}} className="dialog utility-dialog" aria-labelledby="monthly-remove-title">
+      <h2 id="monthly-remove-title">{removingMonthly.mode==="unpaid" ? "이달 예정 내역 삭제" : removingMonthly.mode==="selected" ? "선택한 예정 내역 삭제" : "월별 내역 삭제"}</h2>
       <form onSubmit={async event=>{
         event.preventDefault();
-        if (!selectedForRemoval.length || block) return;
+        if (!selectedForRemoval.length || block || deletingMonthly) return;
         const confirmPaid = new FormData(event.currentTarget).has("confirmPaid");
         if (paid && !confirmPaid) return;
         const target = removingMonthly.mode==="single" && confirmPaid ? {...removingMonthly,confirmPaid:true as const} : removingMonthly;
         const keys = new Set(selectedForRemoval.map(monthlyKey));
-        if (await save({...state,monthly:state.monthly.filter(row=>!keys.has(monthlyKey(row)))},target)) {
-          setStatus(selectedForRemoval.length+"건의 월별 내역을 삭제했습니다.");
+        setDeletingMonthly(true);
+        setDeletionError("");
+        try {
+          if (await save({...state,monthly:state.monthly.filter(row=>!keys.has(monthlyKey(row)))},target)) {
+            setStatus(selectedForRemoval.length+"건의 월별 내역을 삭제했습니다.");
+            confirmRemoval(null);
+          } else setDeletionError("예정 내역을 삭제하지 못했습니다. 최신 내역을 확인해 주세요.");
+        } catch {
+          setDeletionError("예정 내역을 삭제하지 못했습니다. 다시 시도해 주세요.");
+        } finally {
+          setDeletingMonthly(false);
         }
-        setRemovingMonthly(null);
       }}>
         {!selectedForRemoval.length ? <p>삭제할 월별 내역이 없습니다.</p> : single
           ? <p>{single.month} · {single.title} 내역을 삭제할까요?</p>
           : <p>{removingMonthly.month} 미납 예정 내역 {selectedForRemoval.length}건을 삭제할까요?</p>}
+        {!single && selectedForRemoval.length>0 && <ul className="rows">{selectedForRemoval.map(row=><li key={monthlyKey(row)}>{row.title}</li>)}</ul>}
+        {deletionError && <p role="alert">{deletionError}</p>}
         {block ? <p role="alert" className="alert">{block}</p> : <>
           <p className="muted">원본 고정 지출 설정은 유지됩니다.</p>
           {selectedForRemoval.some(row=>row.reimbursement) && <p>연결된 반복 정산 예정액과 미수금도 제거됩니다. 연결된 원본 가계부 거래는 유지되며 일반 거래로 다시 집계됩니다.</p>}
           {single && paid && <label><input type="checkbox" name="confirmPaid" required/>삭제하면 {single.paidOn}에 기록된 {money(single.paidAmount)}이 가계부 실제 지출 집계에서 빠지는 것을 확인했습니다.</label>}
         </>}
         <div className="row-actions">
-          <Button type="button" variant="outline" onClick={()=>setRemovingMonthly(null)}>{block ? "닫기" : "취소"}</Button>
-          {!block && <Button type="submit" disabled={!selectedForRemoval.length}>삭제</Button>}
+          <Button type="button" variant="outline" disabled={deletingMonthly} onClick={()=>confirmRemoval(null)}>{block ? "닫기" : "취소"}</Button>
+          {!block && <Button type="submit" disabled={deletingMonthly || !selectedForRemoval.length}>삭제</Button>}
         </div>
       </form>
     </dialog>}

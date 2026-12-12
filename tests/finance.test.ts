@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMonth, expected, financeStatistics, initialFinance, invoice, outstanding, readPeriod, validateRule, type Rule, type Transfer} from "../src/features/finance/model.ts";
+import {createMonth, expected, financeStatistics, initialFinance, invoice, monthlyGenerationCandidates, outstanding, readPeriod, validateRule, type Rule, type Transfer} from "../src/features/finance/model.ts";
 import {monthlyDeletionTargets,validateMonthlyDeletion,type MonthlyDeletion} from "../src/features/finance/monthly-deletion.ts";
 import {initialSubscriptions,newPayment,type Subscription} from "../src/features/subscriptions/model.ts";
 import {blankBill, type UtilityState} from "../src/features/utilities/model.ts";
@@ -118,4 +118,44 @@ test("separates savings and investment from consumption and books actual payment
   const next = financeStatistics("2024-03",paid,transfers,ledger,housing);
   assert.equal(next.savings,15000);
   assert.equal(next.consumption,0);
+});
+
+test("offers only missing active monthly items while preserving paid and reimbursement snapshots",()=>{
+  const existing={...createMonth([rule()],[],"2024-02")[0],paidOn:"2024-02-19",paidAmount:12345};
+  const [account]=example.accounts;
+  const payout=rule({id:"advance",purpose:"reimbursement",reimbursement:{
+    person:"가상 가족",amount:12000,day:28,method:"cash",automatic:true,note:"",
+  }});
+  const state={...example,monthly:[existing],accounts:[{...account,archived:true}],rules:[
+    rule(),payout,rule({id:"subscription"}),rule({id:"inactive",active:false}),rule({id:"future",start:"2024-03-01"}),
+    rule({id:"invest",purpose:"investment",payment:{...rule().payment,accountId:account.id}}),
+  ]};
+  const subscriptions={...initialSubscriptions,services:[{ruleId:"subscription"} as Subscription]};
+  const candidates=monthlyGenerationCandidates(state,subscriptions,"2024-02");
+  assert.deepEqual(candidates.map(row=>row.ruleId),["advance","invest"]);
+  assert.equal(candidates[0].reimbursement?.tracking,true);
+  assert.equal(candidates[1].payment.accountId,null);
+  assert.equal(candidates[1].purpose,"investment");
+  const monthly=[existing,candidates[0]];
+  assert.deepEqual(monthlyGenerationCandidates({...state,monthly},subscriptions,"2024-02").map(row=>row.ruleId),["invest"]);
+  assert.equal(monthly[0],existing);
+  assert.equal(monthly[0].paidAmount,12345);
+});
+
+test("selected deletions reject paid, missing, and unexpected monthly items",()=>{
+  const bills=[rule(),rule({id:"second"}),rule({id:"third"})];
+  const january=createMonth(bills,[],"2024-01");
+  const [first,second,third]=createMonth(bills,[],"2024-02");
+  const paid={...third,paidOn:"2024-02-20",paidAmount:0};
+  const rows=[...january,first,second,paid];
+  const target={mode:"selected",month:"2024-02",ruleIds:[first.ruleId]} as const;
+  const request:MonthlyDeletion={...target,ruleIds:[...target.ruleIds]};
+  const kept=[...january,second,paid];
+  assert.deepEqual(monthlyDeletionTargets(rows,request),[first]);
+  assert.equal(validateMonthlyDeletion(rows,kept,initialSubscriptions,request),"");
+  assert.notEqual(validateMonthlyDeletion(rows,[...january,paid],initialSubscriptions,request),"");
+  assert.notEqual(validateMonthlyDeletion(rows,kept,initialSubscriptions,{...request,ruleIds:[first.ruleId,paid.ruleId]}),"");
+  assert.notEqual(validateMonthlyDeletion(rows,kept,initialSubscriptions,{...request,ruleIds:[first.ruleId,"missing"]}),"");
+  assert.notEqual(validateMonthlyDeletion(rows,kept.slice(1),initialSubscriptions,request),"");
+  assert.equal(validateMonthlyDeletion(rows,kept,initialSubscriptions,{...request,mode:"unpaid"}),"");
 });
