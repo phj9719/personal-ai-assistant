@@ -71,10 +71,19 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 .settings li {padding:7px 0;overflow-wrap:anywhere}
 .login {min-height:100dvh;display:grid;place-items:center;padding:18px}
 .login .panel {width:min(420px,100%);display:grid;gap:15px}
-.login-password {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
-.login-password input {width:100%;min-width:0}
+.password-field {display:grid;gap:6px;min-width:0}
+.password-field-input {position:relative;min-width:0}
+.login input[type="email"],.password-field-input input {width:100%;min-width:0;height:44px}
+.password-field-input input {padding-inline-end:48px}
+.password-field-input input::-ms-reveal {display:none}
+.password-field-input button {
+  position:absolute;inset-block:0;inset-inline-end:0;width:44px;display:grid;place-items:center;
+  background:transparent;border:0;border-radius:10px;color:var(--muted);cursor:pointer;
+}
+.password-field-input button:hover {color:var(--ink)}
+.password-field-input button:focus-visible {outline:2px solid var(--accent);outline-offset:-4px}
 @media (prefers-color-scheme: dark) {
-  .login {
+  .login, :root:not([data-theme]):has(.account-page) {
     color-scheme:dark;
     --bg:#101522;
     --surface:#191f2f;

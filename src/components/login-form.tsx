@@ -1,21 +1,14 @@
 "use client";
 
-import {useState} from "react";
+import {PasswordField} from "./password-field";
 import {Button} from "@/components/ui/button";
 import {login} from "@/services/login-actions";
 
 export function LoginForm({email,emailCookie,secure,error}:{email:string;emailCookie:string;secure:boolean;error:boolean}) {
-  const [showPassword,setShowPassword]=useState(false);
   return <form action={login}>
     <label htmlFor="login-email">이메일<input id="login-email" name="email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false}
       defaultValue={email} maxLength={254} required/></label>
-    <div className="login-password">
-      <label htmlFor="login-password">비밀번호<input id="login-password" name="password" type={showPassword ? "text" : "password"}
-        autoComplete="current-password" autoCapitalize="none" spellCheck={false} maxLength={256} required/></label>
-      <Button type="button" variant="outline" aria-controls="login-password" onClick={()=>setShowPassword(value=>!value)}>
-        {showPassword ? "숨기기" : "표시"}
-      </Button>
-    </div>
+    <PasswordField label="비밀번호" name="password" autoComplete="current-password" maxLength={256} required/>
     <label><input type="checkbox" name="saveEmail" defaultChecked={!!email} onChange={event=>{
       if (!event.currentTarget.checked) document.cookie=emailCookie+"=; Path=/; Max-Age=0; SameSite=Lax"+(secure ? "; Secure" : "");
     }}/>아이디 저장</label>
