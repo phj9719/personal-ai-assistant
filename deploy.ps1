@@ -138,7 +138,7 @@ try {
 
     if ($Target -eq 'prod') {
         Begin-Stage '운영 배포 확인' '운영에 반영할 준비가 되면 대화형 터미널에서 다시 실행하세요.'
-        if ((Read-Host "$commit 배포를 확인하려면 $project 입력") -cne $project) {
+        if ((Read-Host "$project 운영 환경에 $commit 배포를 진행할까요? [y/N]") -ne 'y') {
             $result = 'cancelled'
             Write-Host '운영 배포를 취소했습니다.'
             return

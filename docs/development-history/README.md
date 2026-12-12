@@ -41,6 +41,7 @@
 | 2026-12-12 | 현금 결제수단, 정산·CSV 연결, 자산 이동 | [현금 결제수단 기록](08-cash-accounts.md) |
 | 2026-12-12 | 가계부 CSV 매핑과 카드 할부 현황 개선 | [가계부 기록](09-ledger-import-and-installments.md) |
 | 2026-12-12 | Windows 배포 명령과 선택적 빌드 | [배포 기록](10-deploy-automation.md) |
+| 2026-12-12 | 운영 배포 확인을 Y/N으로 간소화 | [배포 확인 기록](10-deploy-automation.md#운영-배포-확인-입력-개선) |
 
 ## 다음 기록에 사용할 항목
 
