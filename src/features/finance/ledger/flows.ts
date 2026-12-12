@@ -11,7 +11,7 @@ import {accountKind,normalLedgerEntry,type LedgerDetails} from "./model.ts";
 
 type LedgerSource = Pick<Entry,"group"|"amount"|"date"|"ledger"> & Partial<Pick<Entry,"id"|"title"|"detail">>;
 export type Actual = {
-  id:string; date:string; title:string; detail?:string; group:string; ledger?:LedgerDetails;
+  id:string; sourceId?:string; date:string; title:string; detail?:string; group:string; ledger?:LedgerDetails;
   gross:number; income:number; consumption:number; savings:number; investment:number; refunds:number; outflow:number; fixed:number; fixedConsumption?:number; advance?:number; movement?:number; paymentGross?:number; financialCost?:number; cardCash?:"single"|"installment"|"unallocated";
 };
 const zero={gross:0,income:0,consumption:0,savings:0,investment:0,refunds:0,outflow:0,fixed:0};
@@ -110,7 +110,7 @@ export function actualFlows(monthly:Monthly[],transfers:Transfer[],ledger:Ledger
     const fallback=meta(row.payment.method,row.payment.accountId);
     if (row.purpose==="movement") fallback.role="internal";
     const ledgerDetails=record?.ledger ?? fallback;
-    rows.push({...zero,id:"fixed:"+row.ruleId+":"+row.month,date:row.paidOn,title:record?.title ?? row.title,detail:record?.detail,group:"지출",
+    rows.push({...zero,id:"fixed:"+row.ruleId+":"+row.month,date:row.paidOn,title:record?.title ?? row.title,sourceId:record?.id,detail:record?.detail,group:"지출",
       ledger:ledgerDetails,gross:row.paidAmount,consumption,fixedConsumption:consumption,
       savings:row.purpose==="savings" ? row.paidAmount : 0,investment:row.purpose==="investment" ? row.paidAmount : 0,
       advance:row.reimbursement?.amount,movement:row.purpose==="movement" ? row.paidAmount : 0,
@@ -118,11 +118,11 @@ export function actualFlows(monthly:Monthly[],transfers:Transfer[],ledger:Ledger
     for (const receipt of row.reimbursement?.receipts ?? []) {
       const linked=receipt.entryId ? byId.get(receipt.entryId) : undefined;
       if (linked?.id) allocated.add(linked.id);
-      rows.push({...zero,id:"fixed-refund:"+row.ruleId+":"+row.month+":"+receipt.id,date:receipt.date,title:row.title,detail:receipt.note,
+      rows.push({...zero,id:"fixed-refund:"+row.ruleId+":"+row.month+":"+receipt.id,date:receipt.date,title:row.title,detail:receipt.note,sourceId:linked?.id,
         group:"수입",ledger:{...(linked?.ledger ?? meta(null,null)),method:receipt.method,accountId:receipt.accountId},refunds:receipt.amount,gross:receipt.amount});
     }
     for (const item of row.reimbursement?.adjustments ?? []) rows.push({...zero,id:"fixed-adjust:"+row.ruleId+":"+row.month+":"+item.id,
-      date:item.date,title:row.title,detail:item.note,group:"지출",ledger:ledgerDetails,paymentGross:0,consumption:item.amount,fixedConsumption:item.amount});
+      date:item.date,title:row.title,sourceId:record?.id,detail:item.note,group:"지출",ledger:ledgerDetails,paymentGross:0,consumption:item.amount,fixedConsumption:item.amount});
   }
   for (const payment of opening?.payments ?? []) {
     const record=payment.entryId ? byId.get(payment.entryId) : undefined;
@@ -132,7 +132,7 @@ export function actualFlows(monthly:Monthly[],transfers:Transfer[],ledger:Ledger
       payment.kind==="installment" ? byId.get(payment.targetId)?.title : card?.title;
     const cardCash=payment.kind==="installment" || (card?.installments ?? 0)>1 ? "installment" :
       card?.installments===1 || record?.ledger?.singleDebit ? "single" : payment.kind==="card" ? "unallocated" : undefined;
-    rows.push({...zero,id:"opening-payment:"+payment.id,date:payment.date,title:title ?? "이전 재무 납부",detail:payment.note,group:"지출",
+    rows.push({...zero,id:"opening-payment:"+payment.id,date:payment.date,title:title ?? "이전 재무 납부",detail:payment.note,sourceId:record?.id,group:"지출",
       ledger:record?.ledger,gross:payment.principal+payment.interest,consumption:payment.kind==="loan" ? payment.interest : 0,
       outflow:payment.principal+payment.interest,financialCost:payment.kind==="loan" ? 0 : payment.interest,cardCash});
   }
@@ -143,7 +143,7 @@ export function actualFlows(monthly:Monthly[],transfers:Transfer[],ledger:Ledger
     const income=ordinary && row.group==="수입" ? amount : 0;
     const consumption=ordinary && row.group==="지출" ? amount : 0;
     const outflow=row.group==="지출" && row.ledger?.role!=="internal" && row.ledger?.method!=="card" ? amount : 0;
-    rows.push({...zero,id:row.id ?? "manual:"+i,date:row.date,title:row.title ?? row.group,detail:row.detail,group:row.group,
+    rows.push({...zero,id:row.id ?? "manual:"+i,date:row.date,title:row.title ?? row.group,sourceId:row.id,detail:row.detail,group:row.group,
       ledger:row.ledger,gross:amount,income,consumption,outflow,movement:row.ledger?.role==="internal" ? amount : 0,
       cardCash:row.ledger?.role==="cardSettlement" ? (row.ledger.singleDebit ? "single" : "unallocated") : undefined});
   }
@@ -158,19 +158,19 @@ export function actualFlows(monthly:Monthly[],transfers:Transfer[],ledger:Ledger
     };
     const paymentMeta=(row:typeof item.payments[number])=>settlementMeta(row,named(row.account,row.method));
     const info=item.payments.length===1 ? paymentMeta(item.payments[0]) : undefined;
-    rows.push({...zero,id:"split:"+item.id,date:item.date,title:item.title,group:"지출",ledger:info,
+    rows.push({...zero,id:"split:"+item.id,date:item.date,title:item.title,sourceId:item.payments.length===1 ? item.payments[0].entryId ?? undefined : undefined,group:"지출",ledger:info,
       gross:sumAmounts(item.payments.map(row=>row.amount)),consumption:item.own,paymentGross:0,
       advance:item.kind==="advance" ? settlementExpected(item) : 0});
     for (const row of item.payments) {
-      rows.push({...zero,id:"split-payment:"+row.id,date:row.date,title:row.title,group:"지출",ledger:paymentMeta(row),
+      rows.push({...zero,id:"split-payment:"+row.id,date:row.date,title:row.title,sourceId:row.entryId ?? undefined,detail:byId.get(row.entryId ?? "")?.detail,group:"지출",ledger:paymentMeta(row),
         gross:row.amount,outflow:row.method==="card" ? 0 : row.amount});
     }
-    for (const row of item.debits) rows.push({...zero,id:"split-debit:"+row.id,date:row.date,title:row.title,group:"지출",
+    for (const row of item.debits) rows.push({...zero,id:"split-debit:"+row.id,date:row.date,title:row.title,sourceId:row.entryId ?? undefined,group:"지출",
       ledger:(row.entryId ? byId.get(row.entryId)?.ledger : undefined) ?? named(row.account,"debit"),gross:row.amount,outflow:row.amount,
       cardCash:row.entryId && byId.get(row.entryId)?.ledger?.singleDebit ? "single" : "unallocated"});
     if (item.kind==="advance") for (const row of item.adjustments) rows.push({...zero,id:"split-adjust:"+row.id,date:row.date,title:item.title,
       group:"지출",consumption:row.amount});
-    for (const row of item.receipts) rows.push({...zero,id:"refund:"+row.id,date:row.date,title:item.title,group:"수입",
+    for (const row of item.receipts) rows.push({...zero,id:"refund:"+row.id,date:row.date,title:item.title,sourceId:row.entryId ?? undefined,detail:row.note,group:"수입",
       ledger:settlementMeta(row,named(row.account,"deposit")),refunds:row.amount,gross:row.amount});
   }
   for (const {row,amount} of postedExpenses(subscriptions,"")) {

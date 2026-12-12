@@ -334,3 +334,25 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 
 .monthly-picker-rows li {display:block}
 .monthly-picker-rows label {overflow-wrap:anywhere}
+
+.ledger-stat-dialog {width:min(840px,calc(100% - 24px));overscroll-behavior:contain}
+.ledger-stat-dialog h2,.ledger-stat-dialog p,.stats-detail-rows li {overflow-wrap:anywhere}
+.stats-detail-rows li {flex-wrap:wrap}
+.stats-detail-rows li > div {min-width:0}
+.ledger-calendar-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:12px}
+.ledger-calendar-weekday {text-align:center;font-size:.8rem;color:var(--muted)}
+.ledger-calendar-grid button {
+  min-width:0;min-height:68px;text-align:start;border:1px solid var(--line);border-radius:8px;
+  display:flex;flex-direction:column;gap:4px;padding:5px;background:var(--surface);color:var(--ink)
+}
+.ledger-calendar-grid strong {max-width:100%;font-size:clamp(.6875rem,1.45vw,.875rem);line-height:1.2;overflow-wrap:anywhere}
+.ledger-calendar-grid [data-intensity="1"] {background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.ledger-calendar-grid [data-intensity="2"] {background:color-mix(in srgb,var(--accent) 19%,var(--surface))}
+.ledger-calendar-grid [data-intensity="3"] {background:color-mix(in srgb,var(--accent) 29%,var(--surface))}
+.ledger-calendar-grid [aria-current="date"] span {font-weight:800;text-decoration:underline}
+.ledger-calendar-grid [aria-pressed="true"] {outline:2px solid var(--accent);outline-offset:-2px}
+@media(max-width:640px) {
+  .ledger-stat-dialog {inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:100dvh;border-radius:0;padding:14px}
+  .ledger-calendar-grid {gap:2px}
+  .ledger-calendar-grid button {padding:4px 2px}
+}

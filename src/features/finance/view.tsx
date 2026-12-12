@@ -8,7 +8,7 @@ import { LedgerView } from "./ledger/view";
 import {OpeningView} from "./opening/view";
 import { LedgerStatistics } from "./ledger/statistics";
 import {fixedLinkError,reservedEntries} from "./ledger/flows";
-import {defaultCategories,type LedgerFilters} from "./ledger/model";
+import {defaultCategories} from "./ledger/model";
 import type { Records } from "../modules";
 import { validMonth, type UtilityState } from "../utilities/model";
 import { monthlyDeletionBlock, monthlyDeletionTargets, monthlyKey, type MonthlyDeletion } from "./monthly-deletion";
@@ -131,7 +131,6 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
   };
   const transfers = state.transfers.filter(row=>row.date.startsWith(month));
   const settledSaving = state.monthly.filter(row=>["savings","investment"].includes(row.purpose) && row.paidOn?.slice(0,7)===month);
-  const [drilldown,setDrilldown] = useState<LedgerFilters|undefined>();
   const close = ()=>setEditing(null);
   const reserved=reservedEntries(settlements,baseball,subscriptions,state.monthly,state.opening);
   const categories=state.categories ?? defaultCategories;
@@ -160,7 +159,7 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
     <section role="tabpanel" id="finance-panel" aria-labelledby={"finance-tab-"+tab}>
       {tab===0 ? <>
         <LedgerView rows={records.finance} accounts={state.accounts} categories={categories} today={today} locked={reserved}
-          initialFilters={drilldown} save={finance=>updateRecords({...records,finance})}
+          save={finance=>updateRecords({...records,finance})}
           saveCategories={categories=>save({...state,categories})} finance={state}
           saveAccount={(account,method)=>save(changeAccount(state,account,method))}/>
         {subscriptions.payments.some(row=>row.posted) && <section className="panel"><h2>구독에서 확정한 지출</h2><ul className="rows">{subscriptions.payments.filter(row=>row.posted)
@@ -235,7 +234,8 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
         </section>}
         {tab===4 && <>
           <LedgerStatistics state={state} ledger={records.finance} settlements={settlements} baseball={baseball} subscriptions={subscriptions}
-            month={month} onDrilldown={filters=>{setDrilldown(filters);setTab(0);}}/>
+            month={month} today={today} actions={{locked:reserved,save:finance=>updateRecords({...records,finance}),
+              saveAccount:(account,method)=>save(changeAccount(state,account,method))}}/>
           {validMonth(month) && <MonthlyStatistics month={month} state={state} records={records} utilities={utilities} settlements={settlements} baseball={baseball} subscriptions={subscriptions}/>}
         </>}
       </>}

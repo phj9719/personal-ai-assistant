@@ -54,10 +54,6 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
   const [order,setOrder]=useState("date-desc");
   const [editing,setEditing]=useState<Entry|null>(null);
   const [deleting,setDeleting]=useState<Entry|null>(null);
-  const [addingAccount,setAddingAccount]=useState(false);
-  const [group,setGroup]=useState<Direction>("지출");
-  const [details,setDetails]=useState<LedgerDetails>(blankDetails);
-  const [cardMode,setCardMode]=useState<keyof typeof cardModes>("single");
   const [message,setMessage]=useState("");
   const visible=rows.filter(row=>matchesLedger(row,filters)).sort((a,b)=>{
     if (order==="amount-desc") return b.amount-a.amount || b.date.localeCompare(a.date);
@@ -67,26 +63,7 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
   const years=[...new Set([today.slice(0,4),...rows.map(row=>row.date.slice(0,4)),filters.year])].filter(Boolean).sort().reverse();
   const sums=(group:Direction)=>visible.filter(row=>row.group===group).reduce((sum,row)=>sum+Math.round(row.amount*100),0)/100;
   const income=sums("수입"), expense=sums("지출");
-  const edit=(row:Entry)=>{
-    setEditing(row);
-    setGroup(row.group==="수입" ? "수입" : "지출");
-    setDetails(row.ledger ?? blankDetails);
-    setCardMode(purchaseMode(row) ?? "single");
-  };
-  const original=editing?.ledger;
-  const terms=original?.installment;
-  const installmentPayments=finance.opening?.payments ?? [];
-  const paidPurchases=new Set(installmentPayments.filter(row=>row.kind==="installment").map(row=>row.targetId));
-  const history=editing ? installmentHistory(installmentPayments,editing.id) : [];
-  const protectedPurchase=history.length>0;
-  const showCard=group==="지출" && details.method==="card" && details.role==="ordinary";
-  const stopPlan=!!editing && protectedPurchase && purchaseMode(editing)==="installment" && cardMode==="single";
-  const picked=categories.find(row=>row.id===details.categoryId);
-  const directionMethods=group==="수입" ? incomeMethods : expenseMethods;
-  const eligible=accounts.filter(row=>(!row.archived && row.kind===accountKind(details.method)) ||
-    (row.id===details.accountId && row.id===original?.accountId && original?.method===details.method));
-  const parents=categories.filter(row=>row.group===group && (row.active || row.id===original?.categoryId));
-  const currency=(value:number)=>value.toLocaleString("ko-KR",{maximumFractionDigits:2});
+  const paidPurchases=new Set((finance.opening?.payments ?? []).filter(row=>row.kind==="installment").map(row=>row.targetId));
   if (page==="categories") return <Categories categories={categories} save={saveCategories} onClose={()=>setPage("list")}/>;
   if (page==="import") return <>
     <div className="row-actions"><Button variant="outline" onClick={()=>setPage("list")}>거래 목록으로</Button>
@@ -95,7 +72,7 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
   </>;
   return <>
     <div className="finance-heading"><h1>수입·지출 내역</h1><div className="row-actions">
-      <Button onClick={()=>edit({id:"",title:"",group:"지출",date:today,amount:0,detail:""})}>거래 등록</Button>
+      <Button onClick={()=>setEditing({id:"",title:"",group:"지출",date:today,amount:0,detail:""})}>거래 등록</Button>
       <Button variant="outline" onClick={()=>setPage("categories")}>분류 관리</Button><Button variant="outline" onClick={()=>setPage("import")}>가져오기</Button>
       <Button variant="outline" onClick={()=>download(exportLedger(visible,categories,accounts),"onharu-ledger.csv","text/csv;charset=utf-8")}>CSV 내보내기</Button>
     </div></div>
@@ -119,14 +96,50 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
             <td data-label="방식">{row.ledger?.method ? methodLabels[row.ledger.method] : "미지정"}{purchaseMode(row) && <small>{cardModes[purchaseMode(row)!]}</small>}{row.ledger?.singleDebit && <small>일시불 출금</small>}</td>
             <td data-label="사용처·입금처">{row.ledger?.place || "미지정"}</td><td data-label="금액">{ledgerWon(row.amount)}</td>
             <td><div className="row-actions">
-              <Button variant="outline" aria-label={row.title+" 수정"} onClick={()=>edit(row)}>수정</Button>
+              <Button variant="outline" aria-label={row.title+" 수정"} onClick={()=>setEditing(row)}>수정</Button>
               <Button variant="ghost" aria-label={row.title+" 삭제"} disabled={locked.has(row.id) || paidPurchases.has(row.id)} title={paidPurchases.has(row.id) ? "할부 납부 이력을 먼저 확인해 주세요." : undefined} onClick={()=>setDeleting(row)}>삭제</Button>
             </div></td>
           </tr>;
         })}</tbody>
       </table>}
     </section>
-    {editing && <Editor title={editing.id ? "거래 수정" : "거래 등록"} close={()=>setEditing(null)} submit={async form=>{
+    {editing && <LedgerEntryEditor key={editing.id} editing={editing} accounts={accounts} categories={categories} finance={finance}
+      locked={locked} saveAccount={saveAccount} close={()=>setEditing(null)} save={async next=>{
+        const saved=await save(editing.id ? rows.map(row=>row.id===editing.id ? next : row) : [...rows,next]);
+        if (saved) setMessage("거래를 저장했습니다.");
+        return saved;
+      }}/>}
+    {deleting && <Editor title="거래 삭제" close={()=>setDeleting(null)} submit={async ()=>{
+      if (!await save(rows.filter(row=>row.id!==deleting.id))) return "거래를 삭제하지 못했습니다.";
+      setDeleting(null);setMessage("거래를 삭제했습니다.");return "";
+    }}><p>{deleting.title} 거래를 삭제할까요?{purchaseMode(deleting)==="installment" && " 연결된 할부 예정 내역도 삭제됩니다."}</p></Editor>}
+  </>;
+}
+
+type EntryEditorProps=Pick<LedgerProps,"accounts"|"categories"|"finance"|"locked"|"saveAccount"> & {
+  editing:Entry;save:(row:Entry)=>Promise<boolean>;close:()=>void;
+};
+
+export function LedgerEntryEditor({editing,accounts,categories,finance,locked,saveAccount,save,close}:EntryEditorProps) {
+  const [addingAccount,setAddingAccount]=useState(false);
+  const [group,setGroup]=useState<Direction>(editing.group==="수입" ? "수입" : "지출");
+  const [details,setDetails]=useState<LedgerDetails>(editing.ledger ?? blankDetails);
+  const [cardMode,setCardMode]=useState<keyof typeof cardModes>(purchaseMode(editing) ?? "single");
+  const original=editing.ledger;
+  const terms=original?.installment;
+  const installmentPayments=finance.opening?.payments ?? [];
+  const history=installmentHistory(installmentPayments,editing.id);
+  const protectedPurchase=history.length>0;
+  const showCard=group==="지출" && details.method==="card" && details.role==="ordinary";
+  const stopPlan=protectedPurchase && purchaseMode(editing)==="installment" && cardMode==="single";
+  const picked=categories.find(row=>row.id===details.categoryId);
+  const directionMethods=group==="수입" ? incomeMethods : expenseMethods;
+  const eligible=accounts.filter(row=>(!row.archived && row.kind===accountKind(details.method)) ||
+    (row.id===details.accountId && row.id===original?.accountId && original?.method===details.method));
+  const parents=categories.filter(row=>row.group===group && (row.active || row.id===original?.categoryId));
+  const currency=(value:number)=>value.toLocaleString("ko-KR",{maximumFractionDigits:2});
+  return <>
+    <Editor title={editing.id ? "거래 수정" : "거래 등록"} close={close} submit={async form=>{
       const linked=locked.has(editing.id) || protectedPurchase;
       let amount:number|null;
       let installment:LedgerDetails["installment"];
@@ -149,9 +162,9 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
         const issue=installmentPaymentError(plan,history);
         if (issue) return issue;
       }
-      const saved=await save(editing.id ? rows.map(row=>row.id===editing.id ? parsed.data : row) : [...rows,parsed.data]);
+      const saved=await save(parsed.data);
       if (!saved) return "거래를 저장하지 못했습니다. 연결 또는 입력값을 확인해 주세요.";
-      setEditing(null);setMessage("거래를 저장했습니다.");return "";
+      close();return "";
     }}>
       <Input name="title" label="거래 이름" value={editing.title} required/>
       <label>거래 유형<select value={group} disabled={locked.has(editing.id) || protectedPurchase} onChange={e=>{setGroup(e.target.value as Direction);setDetails(blankDetails);}}>{directions.map(row=><option key={row}>{row}</option>)}</select></label>
@@ -193,15 +206,11 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
       {protectedPurchase && <p className="ledger-editor-wide muted">기록된 납부 {history.length}건은 보존됩니다. 할부 기간·예정일을 바꾸면 남은 회차의 예정액을 다시 계산합니다.</p>}
       {stopPlan && <label className="ledger-editor-wide"><input type="checkbox" name="confirmStop" required/>이후 할부 예정액을 중단하고 거래를 일시불로 표시합니다.</label>}
       <label className="ledger-editor-wide ledger-memo">상세 내용 및 메모<textarea name="detail" defaultValue={editing.detail} maxLength={1000}/></label>
-    </Editor>}
+    </Editor>
     {addingAccount && <AccountForm finance={finance} initialKind={accountKind(details.method) ?? undefined} onClose={()=>setAddingAccount(false)} onSave={async (account,method)=>{
       const saved=await saveAccount(account,method);
       if (saved) {if (account.kind===accountKind(details.method)) setDetails({...details,accountId:account.id});setAddingAccount(false);}
       return saved;
     }}/>}
-    {deleting && <Editor title="거래 삭제" close={()=>setDeleting(null)} submit={async ()=>{
-      if (!await save(rows.filter(row=>row.id!==deleting.id))) return "거래를 삭제하지 못했습니다.";
-      setDeleting(null);setMessage("거래를 삭제했습니다.");return "";
-    }}><p>{deleting.title} 거래를 삭제할까요?{purchaseMode(deleting)==="installment" && " 연결된 할부 예정 내역도 삭제됩니다."}</p></Editor>}
   </>;
 }

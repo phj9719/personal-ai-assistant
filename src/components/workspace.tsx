@@ -106,7 +106,7 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
                 ...life.activities.map(row=>({id:"life:"+row.id,date:row.date,title:"일상 · "+row.title,url:"/life?day="+row.date,color:lifeColor(row.category || "일상")})),
               ] : undefined}/>
             {screen==="analytics" && allowed("finance-stats") && <LedgerStatistics state={finance} ledger={records.finance}
-              settlements={settlements} baseball={baseball} subscriptions={subscriptions} month={today.slice(0,7)}/>}
+              settlements={settlements} baseball={baseball} subscriptions={subscriptions} month={today.slice(0,7)} today={today}/>}
             {screen==="analytics" && allowed("life") && <section className="panel"><h2>이번 달 일상 기록</h2><p>{life.activities.filter(row=>row.date.startsWith(today.slice(0,7))).length}건 · <Link href="/life">일상 활동 통계</Link></p></section>}
             {monthlyBaseball && <section className="panel"><h2>이번 달 야구 관람</h2>
               <p>{monthlyBaseball.visits}회 · 방문 기록의 본인 티켓 비용 {monthlyBaseball.cost.toLocaleString("ko-KR")}원</p>
