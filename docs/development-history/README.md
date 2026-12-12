@@ -11,6 +11,7 @@
 3. [다중 사용자, 관리자, 보류 작업](03-access-and-followups.md)
 4. [AI 채팅·음성 및 안정화](04-voice-and-stability.md)
 5. [고정지출 반복 대납 및 소비 집계](05-recurring-reimbursements.md)
+6. [로그인 편의와 세션 유지](06-login-convenience.md)
 
 ## 날짜별 타임라인
 
@@ -30,6 +31,7 @@
 
 | 2026-12-10 | AI 채팅·음성과 시스템 안정화 점검 | [채팅·음성 기록](04-voice-and-stability.md) |
 | 2026-12-10 | 고정지출 반복 대납 및 가계부·생활 분석 소비 집계 | [반복 대납 기록](05-recurring-reimbursements.md) |
+| 2026-12-12 | 이메일 저장, 비밀번호 관리자 지원 및 30일 자동 로그인 | [로그인 기록](06-login-convenience.md) |
 
 ## 다음 기록에 사용할 항목
 

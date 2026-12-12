@@ -71,6 +71,22 @@ header {height:66px;border-bottom:1px solid var(--line);padding:0 clamp(16px,4vw
 .settings li {padding:7px 0;overflow-wrap:anywhere}
 .login {min-height:100dvh;display:grid;place-items:center;padding:18px}
 .login .panel {width:min(420px,100%);display:grid;gap:15px}
+.login-password {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.login-password input {width:100%;min-width:0}
+@media (prefers-color-scheme: dark) {
+  .login {
+    color-scheme:dark;
+    --bg:#101522;
+    --surface:#191f2f;
+    --ink:#eef0fb;
+    --muted:#aab4cb;
+    --line:#333d55;
+    --tint:#2b3559;
+    --accent:#a9b5ff;
+    background:var(--bg);
+    color:var(--ink);
+  }
+}
 .chat {width:min(820px,100%);margin:auto;display:flex;flex-direction:column;min-height:calc(100dvh - 130px);gap:16px}
 .chat-body {flex:1;display:grid;align-items:center}
 .welcome {text-align:center;padding:20px 0 48px}
