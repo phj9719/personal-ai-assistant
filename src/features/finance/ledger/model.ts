@@ -9,21 +9,23 @@ export type Direction = typeof directions[number];
 export const incomeMethods = {deposit:"계좌 입금",cash:"현금",other:"기타"} as const;
 export const expenseMethods = {card:"카드결제",transfer:"직접이체",debit:"자동출금",cash:"현금",other:"기타"} as const;
 export const methodLabels = {...incomeMethods,...expenseMethods};
-export const roles = {ordinary:"일반 거래",internal:"본인 계좌 간 이체",cardSettlement:"카드 대금 출금"} as const;
+export const roles = {ordinary:"일반 거래",internal:"자산 간 이동",cardSettlement:"카드 대금 출금"} as const;
 const method = z.enum(["deposit","card","transfer","debit","cash","other"]);
 export const ledgerDetails = z.strictObject({
   categoryId:id.nullable(),subcategoryId:id.nullable(),method:method.nullable(),accountId:id.nullable(),
   place:z.string().trim().max(150),role:z.enum(["ordinary","internal","cardSettlement"]),
+  cashTransferAccountId:id.optional(),
   installment:installmentTerms.optional(),singleDebit:z.literal(true).optional(),
 });
 export type LedgerDetails = z.infer<typeof ledgerDetails>;
 export function accountKind(method:LedgerDetails["method"]) {
-  if (method==="card") return "card";
+  if (method==="card" || method==="cash") return method;
   if (method==="deposit" || method==="transfer" || method==="debit") return "bank";
   return null;
 }
 export function validDetails(group:Direction,meta:LedgerDetails) {
   return (!meta.method || Object.hasOwn(group==="수입" ? incomeMethods : expenseMethods,meta.method)) &&
+    (!meta.cashTransferAccountId || (meta.role==="internal" && meta.method==="cash" && meta.cashTransferAccountId!==meta.accountId)) &&
     (!meta.accountId || !!accountKind(meta.method)) && (!meta.subcategoryId || !!meta.categoryId) &&
     (!meta.installment || (group==="지출" && meta.method==="card" && meta.role==="ordinary")) &&
     (!meta.singleDebit || meta.role==="cardSettlement") &&
@@ -68,7 +70,7 @@ export function matchesLedger(row:{date:string;group?:string;title:string;detail
   return dateMatch && (!filters.group || filters.group===row.group) &&
     (!filters.category || filters.category===(meta.categoryId ?? "none")) &&
     (!filters.subcategory || filters.subcategory===(meta.subcategoryId ?? "none")) &&
-    (!filters.account || filters.account===(meta.accountId ?? "none")) &&
+    (!filters.account || filters.account===(meta.accountId ?? (meta.method==="cash" ? "cash" : "none"))) &&
     (!filters.method || filters.method===(meta.method ?? "none")) &&
     meta.place.toLowerCase().includes(filters.place.trim().toLowerCase()) &&
     (row.title+" "+(row.detail ?? "")).toLowerCase().includes(filters.query.trim().toLowerCase());
@@ -97,6 +99,11 @@ export function ledgerReferenceError(next:Entry[],before:Entry[],accounts:Accoun
       if (!account) return "연결된 결제수단이 없습니다. 거래의 결제수단을 확인해 주세요.";
       const unchanged=old?.group===row.group && old.ledger?.accountId===meta.accountId && old.ledger.method===meta.method;
       if (!importing && !unchanged && (account.archived || account.kind!==accountKind(meta.method))) return "선택한 방식과 맞는 사용 가능한 결제수단을 선택해 주세요.";
+    }
+    if (meta.cashTransferAccountId) {
+      const counterpart=bank.get(meta.cashTransferAccountId);
+      const unchanged=old?.ledger?.cashTransferAccountId===meta.cashTransferAccountId;
+      if (!counterpart || (!unchanged && (counterpart.kind!=="bank" || (!importing && counterpart.archived)))) return "현금 이동에 연결할 은행 계좌를 확인해 주세요.";
     }
     const parent=meta.categoryId ? classes.get(meta.categoryId) : undefined;
     const unchanged=old?.group===row.group && old.ledger?.categoryId===meta.categoryId && old.ledger.subcategoryId===meta.subcategoryId;

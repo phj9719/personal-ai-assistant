@@ -82,6 +82,7 @@ function ScopedStatistics({state,ledger,settlements,baseball,subscriptions,month
   },row=>row.consumption);
   const paymentAmount=(row:Actual)=>row.ledger?.role==="internal" ? 0 : row.paymentGross ?? (row.gross || row.outflow);
   const byAccount=grouped(scoped,row=>[row.ledger?.accountId ?? (row.ledger?.method==="cash" ? "cash" : "none"),ledgerAccount(row.ledger,state.accounts)],paymentAmount);
+  const consumptionByAccount=grouped(scoped,row=>[row.ledger?.accountId ?? (row.ledger?.method==="cash" ? "cash" : "none"),ledgerAccount(row.ledger,state.accounts)],row=>row.consumption);
   const byMethod=grouped(scoped,row=>[row.ledger?.method ?? "none",row.ledger?.method ? methodLabels[row.ledger.method] : "미지정"],paymentAmount);
   const places=grouped(scoped.filter(row=>row.ledger?.place),row=>[row.ledger!.place,row.ledger!.place],row=>row.consumption);
   const daily=grouped(scoped,row=>[row.date,row.date],row=>row.consumption).sort((a,b)=>a.key.localeCompare(b.key));
@@ -111,7 +112,7 @@ function ScopedStatistics({state,ledger,settlements,baseball,subscriptions,month
   }
   const drill=(key:keyof LedgerFilters,value:string)=>setSelected({key,value});
   const focusFilter=selected && (selected.key==="account" && selected.value==="cash"
-    ? {...filters,account:"",method:"cash"}
+    ? {...filters,account:"cash",method:"cash"}
     : selected.key==="from" ? {...filters,from:selected.value,to:selected.value}
     : selected.key==="month" ? {...filters,year:selected.value.slice(0,4),month:selected.value.slice(5),from:"",to:""}
     : {...filters,[selected.key]:selected.value});
@@ -139,6 +140,7 @@ function ScopedStatistics({state,ledger,settlements,baseball,subscriptions,month
     <div className="finance-breakdown">
       <Breakdown title="대분류별 지출" rows={byCategory} total={report.consumption} onClick={value=>drill("category",value)}/>
       <Breakdown title="세부 분류별 지출" rows={bySubcategory} total={report.consumption} onClick={value=>drill("subcategory",value)}/>
+      <Breakdown title="결제수단별 소비" rows={consumptionByAccount} total={report.consumption} onClick={value=>drill("account",value)}/>
       <Breakdown title="결제수단별 거래" rows={byAccount} onClick={value=>drill("account",value)}/>
       <Breakdown title="결제 방식별 거래" rows={byMethod} onClick={value=>drill("method",value)}/>
       <Breakdown title="사용처별 지출 순위" rows={places} onClick={value=>drill("place",value)}/>

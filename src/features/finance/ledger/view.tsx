@@ -35,7 +35,7 @@ export function LedgerFilterFields({filters,setFilters,accounts,categories,years
       {filters.subcategory && filters.subcategory!=="none" && !parents.some(row=>row.children.some(child=>child.id===filters.subcategory)) && <option value={filters.subcategory}>삭제된 세부 분류</option>}
     </select></label>
     <label>결제수단<select value={filters.account} onChange={e=>set("account",e.target.value)}><option value="">전체</option><option value="none">미지정</option>
-      {accounts.map(row=><option key={row.id} value={row.id}>{accountLabel(row)}{row.archived ? " (보관)" : ""}</option>)}</select></label>
+      <option value="cash">현금 (결제수단 미지정)</option>{accounts.map(row=><option key={row.id} value={row.id}>{accountLabel(row)}{row.archived ? " (보관)" : ""}</option>)}</select></label>
     <label>결제·입금 방식<select value={filters.method} onChange={e=>set("method",e.target.value)}><option value="">전체</option><option value="none">미지정</option>
       {options(filters.group==="수입" ? incomeMethods : filters.group==="지출" ? expenseMethods : methodLabels)}</select></label>
     {!compact && <><label>사용처·입금처<input value={filters.place} onChange={e=>set("place",e.target.value)}/></label>
@@ -170,7 +170,7 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
         <option value="">미분류</option>{picked?.children.filter(row=>row.active || row.id===original?.subcategoryId).map(row=><option key={row.id} value={row.id}>{row.name}</option>)}
         {details.subcategoryId && !picked?.children.some(row=>row.id===details.subcategoryId) && <option value={details.subcategoryId}>삭제된 세부 분류</option>}
       </select></label>
-      <label>{group==="수입" ? "입금 방식" : "결제 방식"}<select disabled={protectedPurchase} value={details.method ?? ""} onChange={e=>setDetails({...details,method:(e.target.value || null) as LedgerDetails["method"],accountId:null})}>
+      <label>{group==="수입" ? "입금 방식" : "결제 방식"}<select disabled={protectedPurchase} value={details.method ?? ""} onChange={e=>setDetails({...details,method:(e.target.value || null) as LedgerDetails["method"],accountId:null,cashTransferAccountId:undefined})}>
         <option value="">미지정</option>{options(directionMethods)}
       </select></label>
       <label>{group==="수입" ? "입금 계좌" : "결제수단"}<select disabled={protectedPurchase} value={details.accountId ?? ""} onChange={e=>setDetails({...details,accountId:e.target.value || null})}>
@@ -178,9 +178,14 @@ export function LedgerView({rows,accounts,categories,today,locked,initialFilters
       </select></label>
       {!protectedPurchase && accountKind(details.method) && <Button type="button" variant="outline" onClick={()=>setAddingAccount(true)}>결제수단 바로 추가</Button>}
       <label>{group==="수입" ? "입금처" : "사용처"}<input value={details.place} maxLength={150} onChange={e=>setDetails({...details,place:e.target.value})}/></label>
-      <label>집계 구분<select value={details.role} disabled={locked.has(editing.id) || protectedPurchase} onChange={e=>setDetails({...details,role:e.target.value as LedgerDetails["role"]})}>
+      <label>집계 구분<select value={details.role} disabled={locked.has(editing.id) || protectedPurchase} onChange={e=>setDetails({...details,role:e.target.value as LedgerDetails["role"],cashTransferAccountId:undefined})}>
         {options(group==="수입" ? {ordinary:roles.ordinary,internal:roles.internal} : roles)}
       </select></label>
+      {details.role==="internal" && details.method==="cash" && <label>{group==="수입" ? "인출한 은행 계좌" : "입금한 은행 계좌"}<select
+        value={details.cashTransferAccountId ?? ""} onChange={event=>setDetails({...details,cashTransferAccountId:event.target.value || undefined})}>
+        <option value="">미지정</option>{accounts.filter(row=>(row.kind==="bank" && !row.archived) || row.id===original?.cashTransferAccountId)
+          .map(row=><option key={row.id} value={row.id}>{accountLabel(row)}</option>)}
+      </select></label>}
       {details.role==="cardSettlement" && <label><input type="checkbox" name="singleDebit" defaultChecked={details.singleDebit}/>일시불 카드대금 출금</label>}
       {showCard && <label>결제 구분<select value={cardMode} onChange={event=>setCardMode(event.target.value as keyof typeof cardModes)}>{options(cardModes)}</select></label>}
       {showCard && cardMode==="installment" && <>

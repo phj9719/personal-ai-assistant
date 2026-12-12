@@ -2,6 +2,7 @@
 
 import {useId,useState,type ReactNode} from "react";
 import {Button} from "@/components/ui/button";
+import {accountLabel,accountSuggestions,type Account} from "../finance/model";
 import type {Entry} from "../modules";
 import {
   adjustmentKinds,caseError,equalShares,expected,installmentPlan,linkedError,paymentKinds,principal,
@@ -26,8 +27,16 @@ function AccountInput({value,accounts,onChange,label}:{value:string;accounts:str
     <datalist id={id}>{accounts.map(account=><option value={account} key={account}/>)}</datalist></label>;
 }
 
+function CashAccount({accounts,value,onChange}:{accounts:Account[];value?:string|null;onChange:(id:string|null)=>void}) {
+  return <label>현금 결제수단<select value={value ?? ""} onChange={event=>onChange(event.target.value || null)}>
+    <option value="">미지정</option>
+    {accounts.filter(account=>account.kind==="cash" && (!account.archived || account.id===value))
+      .map(account=><option key={account.id} value={account.id}>{accountLabel(account)}</option>)}
+  </select></label>;
+}
+
 function PaymentEditor({rows,ledger,accounts,debit,onChange}:{
-  rows:Payment[];ledger:Entry[];accounts:string[];debit?:boolean;onChange:(rows:Payment[])=>void;
+  rows:Payment[];ledger:Entry[];accounts:Account[];debit?:boolean;onChange:(rows:Payment[])=>void;
 }) {
   const change = (index:number,patch:Partial<Payment>)=>onChange(rows.map((row,i)=>i===index ? {...row,...patch} : row));
   return <fieldset className="settlement-fields">
@@ -36,7 +45,8 @@ function PaymentEditor({rows,ledger,accounts,debit,onChange}:{
       <label>기존 지출 연결<select value={row.entryId ?? ""} onChange={event=>{
         const entry = ledger.find(entry=>entry.id===event.target.value);
         if (entry) change(index,{entryId:entry.id,title:entry.title,date:entry.date,amount:entry.amount,
-          method:entry.ledger?.method==="card" ? "card" : entry.ledger ? "transfer" : row.method});
+          method:debit ? row.method : entry.ledger?.method==="cash" || entry.ledger?.method==="card" ? entry.ledger.method : entry.ledger ? "transfer" : row.method,
+          accountId:!debit && entry.ledger?.method==="cash" ? entry.ledger.accountId : null});
         else change(index,{entryId:null});
       }}><option value="">직접 기록</option>{ledger.filter(entry=>entry.group==="지출" && Number.isInteger(entry.amount) && entry.amount>0 &&
         (!entry.ledger || entry.ledger.role==="ordinary" || (debit && entry.ledger.role==="cardSettlement")))
@@ -44,10 +54,12 @@ function PaymentEditor({rows,ledger,accounts,debit,onChange}:{
       <label>내역<input value={row.title} onChange={event=>change(index,{title:event.target.value})} maxLength={100} required/></label>
       <label>{debit ? "출금일" : "결제일"}<input type="date" readOnly={!!row.entryId} value={row.date} onChange={event=>change(index,{date:event.target.value})} required/></label>
       <label>금액 (원)<input type="number" min="1" max="999999999" step="1" readOnly={!!row.entryId} value={row.amount || ""} onChange={event=>change(index,{amount:number(event.target.value)})} required/></label>
-      {!debit && <label>결제 방식<select value={row.method} onChange={event=>change(index,{method:event.target.value as Payment["method"]})}>
+      {!debit && <label>결제 방식<select value={row.method} onChange={event=>change(index,{method:event.target.value as Payment["method"],accountId:null,account:""})}>
         {Object.entries(paymentKinds).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select></label>}
-      <AccountInput label={debit ? "출금계좌" : "결제수단"} value={row.account} accounts={accounts} onChange={account=>change(index,{account})}/>
+      {!debit && row.method==="cash" ? <CashAccount accounts={accounts} value={row.accountId} onChange={accountId=>change(index,{accountId})}/> :
+        <AccountInput label={debit ? "출금계좌" : "결제수단"} value={row.account} accounts={accountSuggestions(accounts.filter(account=>account.kind===(debit || row.method==="transfer" ? "bank" : "card")))}
+          onChange={account=>change(index,{account})}/>}
       <div><Button type="button" variant="ghost" onClick={()=>onChange(rows.filter((_,i)=>i!==index))}>{debit ? "출금 제거" : "결제 제거"}</Button></div>
     </div>)}
     <div><Button type="button" variant="outline" onClick={()=>onChange([...rows,{id:newId(),title:"",date:"",amount:0,method:"transfer",account:"",entryId:null}])}>
@@ -64,7 +76,7 @@ export function emptyCase(kind:Case["kind"],today:string):Case {
 }
 
 export function CaseForm({initial,cases,ledger,accounts,onSave,onClose}:{
-  initial:Case;cases:Settlements;ledger:Entry[];accounts:string[];onSave:(item:Case)=>Promise<boolean>;onClose:()=>void;
+  initial:Case;cases:Settlements;ledger:Entry[];accounts:Account[];onSave:(item:Case)=>Promise<boolean>;onClose:()=>void;
 }) {
   const [item,setItem] = useState(initial);
   const [unit,setUnit] = useState(1);
@@ -162,10 +174,13 @@ export function CaseForm({initial,cases,ledger,accounts,onSave,onClose}:{
 }
 
 export function ReceiptForm({personId,initial,today,accounts,ledger,onSave,onClose}:{
-  personId:string;initial?:Receipt;today:string;accounts:string[];ledger:Entry[];onSave:(row:Receipt)=>Promise<string>;onClose:()=>void;
+  personId:string;initial?:Receipt;today:string;accounts:Account[];ledger:Entry[];onSave:(row:Receipt)=>Promise<string>;onClose:()=>void;
 }) {
   const [id] = useState(()=>initial?.id ?? newId());
   const [account,setAccount] = useState(initial?.account ?? "");
+  const initialLink=ledger.find(row=>row.id===initial?.entryId);
+  const [method,setMethod]=useState<"cash"|"deposit">(initial?.method ?? (initialLink?.ledger?.method==="cash" ? "cash" : "deposit"));
+  const [accountId,setAccountId]=useState(initial?.accountId ?? (initialLink?.ledger?.method==="cash" ? initialLink.ledger.accountId : null));
   const [entryId,setEntryId] = useState(initial?.entryId ?? "");
   const linked = ledger.find(row=>row.id===entryId);
   const [date,setDate] = useState(initial?.date ?? today);
@@ -176,19 +191,27 @@ export function ReceiptForm({personId,initial,today,accounts,ledger,onSave,onClo
       event.preventDefault();
       const data=new FormData(event.currentTarget);
       setError(await onSave({id,personId,date:valueOf(data,"date"),amount:number(valueOf(data,"amount")),
-        account:account.trim(),note:valueOf(data,"note"),entryId:entryId || null}));
+        account:method==="cash" ? "" : account.trim(),method,accountId:method==="cash" ? accountId : null,note:valueOf(data,"note"),entryId:entryId || null}));
     }}>
       <label>기존 수입 연결<select value={entryId} onChange={event=>{
         const entry=ledger.find(row=>row.id===event.target.value);
         setEntryId(event.target.value);
-        if (entry) {setDate(entry.date);setAmount(String(entry.amount));}
+        if (entry) {
+          setDate(entry.date);setAmount(String(entry.amount));
+          setMethod(entry.ledger?.method==="cash" ? "cash" : "deposit");
+          setAccountId(entry.ledger?.method==="cash" ? entry.ledger.accountId : null);
+        }
       }}><option value="">직접 기록</option>{ledger.filter(row=>row.group==="수입" && Number.isInteger(row.amount) && row.amount>0 && (!row.ledger || row.ledger.role==="ordinary"))
         .map(row=><option key={row.id} value={row.id}>{row.date} · {row.title} · {won(row.amount)}</option>)}</select></label>
       {linked && <p className="muted">연결된 입금의 날짜와 금액은 가계부 원본을 따릅니다. 다른 거래를 선택하거나 연결을 해제하면 변경할 수 있습니다.</p>}
       {initial?.entryId && initial.entryId!==entryId && <p className="muted">연결을 바꾸면 기존 가계부 원본 거래는 유지되며 수입으로 다시 집계됩니다.</p>}
       <label>실제 입금일<input name="date" type="date" readOnly={!!linked} value={date} onChange={event=>setDate(event.target.value)} required/></label>
       <label>입금액 (원)<input name="amount" type="number" min="1" max="999999999" step="1" readOnly={!!linked} value={amount} onChange={event=>setAmount(event.target.value)} required/></label>
-      <AccountInput label="입금계좌" value={account} accounts={accounts} onChange={setAccount}/>
+      <label>수령 방식<select value={method} onChange={event=>{setMethod(event.target.value==="cash" ? "cash" : "deposit");setAccountId(null);}}>
+        <option value="deposit">계좌 입금</option><option value="cash">현금</option>
+      </select></label>
+      {method==="cash" ? <CashAccount accounts={accounts} value={accountId} onChange={setAccountId}/> :
+        <AccountInput label="입금계좌" value={account} accounts={accountSuggestions(accounts.filter(row=>row.kind==="bank"))} onChange={setAccount}/>}
       <label>메모<textarea name="note" defaultValue={initial?.note} maxLength={1000}/></label>
       {error && <p role="alert">{error}</p>}
       <Actions onClose={onClose}/>

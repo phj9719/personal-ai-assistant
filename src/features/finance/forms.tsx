@@ -8,7 +8,7 @@ import {receiptMethods,reimbursementRule,reimbursementError} from "./reimburseme
 import { normalLedgerEntry } from "./ledger/model";
 import { parseNumber, validDate } from "../utilities/model";
 import {
-  accountDetails, accountLabel, accountTextLimit, methods, modes, purposes, schedules, links, validateRule, readPeriod,
+  accountDetails, accountKinds, accountLabel, accountTextLimit, methods, modes, purposes, schedules, links, validateRule, readPeriod,
   type Account, type FinanceState, type Method, type Rule, type Payment, type Transfer, type Monthly, type Quote,
 } from "./model";
 
@@ -40,7 +40,7 @@ function paymentFrom(data:FormData,accounts:Account[],previous?:Payment,historic
   const account = accounts.find(item=>item.id===accountId);
   const unchanged = previous?.accountId===accountId && previous?.method===method;
   if (accountId && (!account || (account.archived && !unchanged) || (!paymentMatches(account,method) && !(historical && unchanged)))) {
-    throw new Error("카드결제는 카드, 직접이체·자동출금은 은행 계좌를 선택해 주세요.");
+    throw new Error("납부 방식에 맞는 카드, 은행 계좌 또는 현금 결제수단을 선택해 주세요.");
   }
   return {accountId,method};
 }
@@ -159,20 +159,20 @@ export function AccountForm({account,finance,onSave,onClose,initialKind}:{accoun
     const parsed = accountDetails.safeParse({name:field(data,"name"),institution:field(data,"institution"),kind:field(data,"kind")});
     if (!parsed.success) throw new Error("유형과 은행 또는 카드사를 확인해 주세요. 기관명과 별칭은 100자까지 입력할 수 있습니다.");
     if (conflicts.length && !data.has("confirmMethod")) throw new Error("연결된 납부 방식 변경을 확인해 주세요.");
-    const method = kind==="card" ? "card" : field(data,"replacementMethod")==="debit" ? "debit" : "transfer";
+    const method = kind!=="bank" ? kind : field(data,"replacementMethod")==="debit" ? "debit" : "transfer";
     if (!await onSave({...account,...parsed.data,id:account?.id ?? crypto.randomUUID()},method)) {
       throw new Error("저장하지 못했습니다. 최신 내역을 확인한 뒤 다시 시도해 주세요.");
     }
   }}>
     <label>유형<select name="kind" value={kind} onChange={event=>setKind(event.target.value as Account["kind"])} required>
-      <option value="bank">은행 계좌</option><option value="card">카드</option>
+      {options(accountKinds)}
     </select></label>
-    <label>은행 또는 카드사<input name="institution" defaultValue={account?.institution} maxLength={accountTextLimit} required/></label>
+    {kind!=="cash" && <label>은행 또는 카드사<input name="institution" defaultValue={account?.institution} maxLength={accountTextLimit} required/></label>}
     <label>결제수단 별칭 (선택)<input name="name" defaultValue={account?.name} maxLength={accountTextLimit}/></label>
     {conflicts.length>0 && <div className="account-change" key={kind}>
       <p>연결된 고정 지출 설정·미납 내역 {conflicts.length}건의 납부 방식을 함께 변경합니다. 과거 납부 방식은 유지됩니다.</p>
       {kind==="bank" && <label>변경할 납부 방식<select name="replacementMethod">{options({transfer:methods.transfer,debit:methods.debit})}</select></label>}
-      <label><input type="checkbox" name="confirmMethod" required/>{kind==="card" ? "연결된 납부 방식을 카드결제로 변경합니다." : "연결된 내역을 선택한 납부 방식으로 변경합니다."}</label>
+      <label><input type="checkbox" name="confirmMethod" required/>연결된 내역의 납부 방식을 함께 변경합니다.</label>
     </div>}
   </FormDialog>;
 }

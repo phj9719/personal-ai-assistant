@@ -80,7 +80,7 @@ function ReimbursementRecord({row,highlighted,today,accounts,ledger,reserved,sav
         void update({...data,adjustments:[...data.adjustments,result.data]});
       } else {
         const method=fields.get("method");
-        const result=reimbursementReceipt.safeParse({...common,method,accountId:method==="deposit" ? fields.get("accountId") || null : null,
+        const result=reimbursementReceipt.safeParse({...common,method,accountId:method==="deposit" || method==="cash" ? fields.get("accountId") || null : null,
           entryId:fields.get("entryId") || null});
         if (!result.success) {setError("수령 날짜, 금액, 계좌를 확인해 주세요.");return;}
         void update({...data,receipts:[...data.receipts.filter(receipt=>receipt.id!==result.data.id),result.data]});
@@ -105,8 +105,8 @@ function ReceiptFields({data,editing,accounts,ledger,reserved}:{data:Reimburseme
   return <>
     <label>수령 수단<select name="method" value={method} onChange={event=>setMethod(event.target.value as ReimbursementReceipt["method"])}>
       {Object.entries(receiptMethods).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-    {method==="deposit" && <label>수령 계좌<select name="accountId" defaultValue={editing?.accountId ?? ""}>
-      <option value="">미지정</option>{accounts.filter(account=>account.kind==="bank" && (!account.archived || account.id===editing?.accountId))
+    {method!=="other" && <label>{method==="cash" ? "현금 결제수단" : "수령 계좌"}<select name="accountId" defaultValue={editing?.accountId ?? ""}>
+      <option value="">미지정</option>{accounts.filter(account=>account.kind===(method==="cash" ? "cash" : "bank") && (!account.archived || account.id===editing?.accountId))
         .map(account=><option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</select></label>}
     <label>기존 가계부 입금<select name="entryId" defaultValue={editing?.entryId ?? ""}><option value="">연결 안 함</option>
       {ledger.filter(item=>item.group==="수입" && normalLedgerEntry(item) && (!reserved.has(item.id) || item.id===editing?.entryId))

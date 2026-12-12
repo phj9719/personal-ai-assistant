@@ -1,16 +1,16 @@
 import type { Entry } from "../modules";
 import { validDate } from "../utilities/model.ts";
 
-export const paymentKinds = { transfer:"현금·계좌이체",card:"카드 승인" } as const;
+export const paymentKinds = { transfer:"현금·계좌이체 (기존)",cash:"현금",card:"카드 승인" } as const;
 export const repaymentKinds = { single:"일시 상환",regular:"정기 분할 상환",free:"비정기 자유 상환" } as const;
 export const adjustmentKinds = { waive:"면제",assume:"본인 부담 전환" } as const;
 export const roundingUnits = [1,10,100,500,1000,5000] as const;
 
-export type Payment = {id:string;title:string;date:string;amount:number;method:keyof typeof paymentKinds;account:string;entryId:string|null};
-export type Debit = Omit<Payment,"method">;
+export type Payment = {id:string;title:string;date:string;amount:number;method:keyof typeof paymentKinds;account:string;accountId?:string|null;entryId:string|null};
+export type Debit = Omit<Payment,"method"|"accountId">;
 export type Person = {id:string;name:string;share:number};
 export type Installment = {id:string;date:string|null;amount:number|null};
-export type Receipt = {id:string;personId:string;date:string;amount:number;account:string;note:string;entryId:string|null;quick?:boolean};
+export type Receipt = {id:string;personId:string;date:string;amount:number;account:string;accountId?:string|null;method?:"cash"|"deposit";note:string;entryId:string|null;quick?:boolean};
 export type Adjustment = {id:string;date:string;amount:number;kind:keyof typeof adjustmentKinds;note:string};
 type Common = {id:string;title:string;date:string;note:string;payments:Payment[];debits:Debit[];own:number;receipts:Receipt[]};
 export type Split = Common & {kind:"split";people:Person[];due:string|null};

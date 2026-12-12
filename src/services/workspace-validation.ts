@@ -11,7 +11,7 @@ import {modules} from "../features/modules.ts";
 import {billKey, validateBill, validDate, validMonth} from "../features/utilities/model.ts";
 import {paymentMatches} from "../features/finance/account-management.ts";
 import {monthlyDeletion,monthlyKey} from "../features/finance/monthly-deletion.ts";
-import {accountDetails, readPeriod, validateRule} from "../features/finance/model.ts";
+import {accountSchema, readPeriod, validateRule} from "../features/finance/model.ts";
 import {domains, type Domain, type WorkspaceData} from "../features/workspace/data.ts";
 
 const id = z.string().min(1).max(100);
@@ -28,7 +28,7 @@ const quantity = decimal(999999999.999,3);
 const purpose = z.enum(["consumption","savings","investment","reimbursement","movement"]);
 const timing = z.enum(["exact","approximate","unspecified"]);
 const utility = z.enum(["management","gas"]).nullable();
-const payment = z.strictObject({accountId:id.nullable(),method:z.enum(["transfer","debit","card"])});
+const payment = z.strictObject({accountId:id.nullable(),method:z.enum(["transfer","debit","card","cash"])});
 const quote = z.strictObject({mode:z.enum(["fixed","variable","daily"]),amount:money.nullable(),min:money.nullable(),max:money.nullable()})
   .refine(({mode,amount,min,max})=>mode==="variable"
     ? (min===null && max===null || min!==null && max!==null && min<=max && (amount===null || amount>=min && amount<=max))
@@ -41,7 +41,6 @@ const monthly = z.strictObject({
   reimbursement:reimbursementMonth.optional(),ruleId:id,month,title,purpose,payment,quote,timing,due:date.nullable(),utility,
   periodStart:date,periodEnd:date,paidOn:date.nullable(),paidAmount:money.nullable(),entryId:id.nullable().optional(),
 });
-const account = accountDetails.extend({id,archived:z.boolean().optional()});
 const transfer = z.strictObject({id,title,date,amount:money.refine(value=>value>0),purpose:z.enum(["savings","investment"]),payment});
 
 function unique<T>(items:T[], key:(item:T)=>string) {
@@ -49,7 +48,7 @@ function unique<T>(items:T[], key:(item:T)=>string) {
 }
 
 const finance = z.strictObject({
-  opening:openingSchema.optional(),categories:categoryList.optional(),accounts:z.array(account).max(1000),rules:z.array(rule).max(2000),monthly:z.array(monthly).max(12000),transfers:z.array(transfer).max(12000),
+  opening:openingSchema.optional(),categories:categoryList.optional(),accounts:z.array(accountSchema).max(1000),rules:z.array(rule).max(2000),monthly:z.array(monthly).max(12000),transfers:z.array(transfer).max(12000),
 }).refine(({accounts,rules,monthly,transfers})=>{
   if (!unique(accounts,row=>row.id) || !unique(rules,row=>row.id) || !unique(transfers,row=>row.id)
     || !unique(monthly,monthlyKey) || !unique(monthly.filter(row=>row.utility),row=>row.month+":"+row.utility)) return false;

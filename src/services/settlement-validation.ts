@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {settlementCashAccountError} from "../features/finance/ledger/flows.ts";
 import {validDate} from "../features/utilities/model.ts";
 import {caseError, linkedError, type Settlements} from "../features/settlements/model.ts";
 import {emptyData,type Documents,type Domain,type WorkspaceData} from "../features/workspace/data.ts";
@@ -11,10 +12,10 @@ const account = z.string().max(150);
 const amount = z.number().int().min(0).max(999999999);
 const positive = amount.min(1);
 const payment = {id,title,date,amount:positive,account,entryId:id.nullable()};
-const receipt = z.strictObject({id,personId:id,date,amount:positive,account,note,entryId:id.nullable(),quick:z.literal(true).optional()});
+const receipt = z.strictObject({id,personId:id,date,amount:positive,account,accountId:id.nullable().optional(),method:z.enum(["cash","deposit"]).optional(),note,entryId:id.nullable(),quick:z.literal(true).optional()});
 const common = {
   id,title,date,note,own:amount,
-  payments:z.array(z.strictObject({...payment,method:z.enum(["transfer","card"])})).min(1).max(100),
+  payments:z.array(z.strictObject({...payment,method:z.enum(["transfer","card","cash"]),accountId:id.nullable().optional()})).min(1).max(100),
   debits:z.array(z.strictObject(payment)).max(300),
   receipts:z.array(receipt).max(500),
 };
@@ -40,9 +41,11 @@ export const settlementsSchema = z.array(oneCase).max(1500).refine(items=>{
 },"금액이 맞지 않거나 중복된 정산·대납 항목이 있습니다.");
 
 export function settlementGuard(current:Documents, changes:[Domain,unknown][]) {
-  if (!changes.some(([domain])=>domain==="settlements" || domain==="records")) return "";
+  if (!changes.some(([domain])=>domain==="settlements" || domain==="records" || domain==="finance")) return "";
   const changed = new Map(changes);
   const cases = (changed.get("settlements") ?? current.settlements?.value ?? emptyData.settlements) as Settlements;
   const records = (changed.get("records") ?? current.records?.value ?? emptyData.records) as WorkspaceData["records"];
-  return linkedError(cases,records.finance);
+  const finance = (changed.get("finance") ?? current.finance?.value ?? emptyData.finance) as WorkspaceData["finance"];
+  const previous = (current.settlements?.value ?? emptyData.settlements) as Settlements;
+  return linkedError(cases,records.finance) || settlementCashAccountError(cases,records.finance,finance.accounts,previous);
 }

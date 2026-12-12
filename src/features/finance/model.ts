@@ -10,7 +10,7 @@ import {type Settlements} from "../settlements/model.ts";
 import { validDate, validMonth, type UtilityState } from "../utilities/model.ts";
 
 export const purposes = { consumption:"일반 소비", savings:"저축", investment:"투자", reimbursement:"대납·정산", movement:"기타 자금 이동" } as const;
-export const methods = { transfer:"직접이체", debit:"자동출금", card:"카드결제" } as const;
+export const methods = { transfer:"직접이체", debit:"자동출금", card:"카드결제", cash:"현금" } as const;
 export const modes = { fixed:"정액형", variable:"변동형", daily:"일할계산형" } as const;
 export const links = { management:"관리비", gas:"도시가스" } as const;
 export const schedules = { exact:"정확한 날짜", approximate:"대략적인 날짜", unspecified:"미지정" } as const;
@@ -18,17 +18,22 @@ export const schedules = { exact:"정확한 날짜", approximate:"대략적인 �
 export type Purpose = keyof typeof purposes;
 export type Method = keyof typeof methods;
 export type Quote = {mode:keyof typeof modes; amount:number|null; min:number|null; max:number|null};
+export const accountKinds={bank:"은행 계좌",card:"카드",cash:"현금"} as const;
 export const accountTextLimit = 100;
-export const accountDetails = z.strictObject({
-  kind:z.enum(["bank","card"]),
-  institution:z.string().trim().min(1).max(accountTextLimit),
+const accountFields = z.strictObject({
+  kind:z.enum(["bank","card","cash"]),
+  institution:z.string().trim().max(accountTextLimit).optional().transform(value=>value ?? ""),
   name:z.string().trim().max(accountTextLimit).nullish().transform(name=>name ?? ""),
 });
-export type Account = z.output<typeof accountDetails> & {id:string;archived?:boolean};
+const validAccount=(row:{kind:string;institution:string})=>row.kind==="cash" || !!row.institution;
+const normalizeAccount=<T extends {kind:string;institution:string}>(row:T)=>({...row,institution:row.kind==="cash" ? "" : row.institution});
+export const accountDetails=accountFields.refine(validAccount).transform(normalizeAccount);
+export const accountSchema=accountFields.extend({id:z.string().min(1).max(100),archived:z.boolean().optional()}).refine(validAccount).transform(normalizeAccount);
+export type Account = z.output<typeof accountSchema>;
 
-export function accountLabel(account?:Pick<Account,"institution"|"name">) {
+export function accountLabel(account?:Pick<Account,"institution"|"name"|"kind">) {
   if (!account) return "미지정";
-  const institution = account.institution.trim();
+  const institution = account.kind==="cash" ? "현금" : account.institution.trim();
   const alias = account.name?.trim();
   return alias && alias!==institution ? institution+" · "+alias : institution;
 }

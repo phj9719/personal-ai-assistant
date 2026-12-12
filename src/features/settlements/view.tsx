@@ -1,5 +1,6 @@
 "use client";
 
+import {accountLabel,type Account} from "../finance/model";
 import {useState} from "react";
 import {Button} from "@/components/ui/button";
 import type {Save} from "@/components/workspace-data";
@@ -14,7 +15,7 @@ const sections = ["일반 정산","대납금 관리","입금 이력","미수금 
 type PaymentEditor = {item:Case;person:Person;receipt?:Receipt};
 type Removal = {title:string;description:string;apply:()=>Promise<boolean>};
 
-function ReceiptList({rows,showCase,onEdit,onDelete}:{rows:{item:Case;row:Receipt}[];showCase?:boolean;
+function ReceiptList({rows,accounts,showCase,onEdit,onDelete}:{accounts:Account[];rows:{item:Case;row:Receipt}[];showCase?:boolean;
   onEdit:(item:Case,person:Person,row:Receipt)=>void;onDelete:(item:Case,row:Receipt)=>void;
 }) {
   if (!rows.length) return <p className="empty">{showCase ? "조회 조건에 맞는 입금이 없습니다." : "표시할 입금 기록이 없습니다."}</p>;
@@ -23,7 +24,7 @@ function ReceiptList({rows,showCase,onEdit,onDelete}:{rows:{item:Case;row:Receip
     return person && <li key={row.id}>
       <div>
         {showCase && <strong>{item.title} · {person.name}</strong>}
-        <p><time dateTime={row.date}>{row.date}</time> · {won(row.amount)} · {row.account || "입금계좌 미지정"}{row.entryId && " · 기존 거래 연결"}</p>
+        <p><time dateTime={row.date}>{row.date}</time> · {won(row.amount)} · {row.method==="cash" ? (row.accountId ? accountLabel(accounts.find(account=>account.id===row.accountId)) : "현금") : row.account || "입금계좌 미지정"}{row.entryId && " · 기존 거래 연결"}</p>
         {row.note && <p>{row.note}</p>}
       </div>
       <div className="row-actions">
@@ -46,7 +47,7 @@ function AdvanceSummary({item}:{item:Advance}) {
 }
 
 export function SettlementsView({cases,save,ledger,accounts,today}:{
-  cases:Settlements;save:Save<Settlements>;ledger:Entry[];accounts:string[];today:string;
+  cases:Settlements;save:Save<Settlements>;ledger:Entry[];accounts:Account[];today:string;
 }) {
   const [section,setSection] = useState(0);
   const [query,setQuery] = useState("");
@@ -162,7 +163,7 @@ export function SettlementsView({cases,save,ledger,accounts,today}:{
           <Button variant="outline" disabled={balance(item)===0} onClick={()=>setAdjusting(item)}>면제·본인 부담 전환</Button>
         </>}
         <details><summary>결제 원금 및 카드 출금</summary>
-          <ul className="rows">{item.payments.map(row=><li key={row.id}><span>{row.date} · {row.title} · {paymentKinds[row.method]}{row.account && " · "+row.account}{row.entryId && " · 기존 거래 연결"}</span><strong>{won(row.amount)}</strong></li>)}</ul>
+          <ul className="rows">{item.payments.map(row=><li key={row.id}><span>{row.date} · {row.title} · {paymentKinds[row.method]}{(row.accountId ? " · "+accountLabel(accounts.find(account=>account.id===row.accountId)) : row.account && " · "+row.account)}{row.entryId && " · 기존 거래 연결"}</span><strong>{won(row.amount)}</strong></li>)}</ul>
           <ul className="rows">{item.debits.map(row=><li key={row.id}><span>{row.date} · {row.title} · 카드대금 출금{row.account && " · "+row.account}{row.entryId && " · 기존 거래 연결"}</span><strong>{won(row.amount)}</strong></li>)}</ul>
         </details>
         <ul className="rows finance-rows">{peopleOf(item).map(person=>{
@@ -178,13 +179,13 @@ export function SettlementsView({cases,save,ledger,accounts,today}:{
         })}</ul>
         {item.kind==="advance" && <section className="settlement-receipts" aria-label={item.title+" 입금 기록"}>
           <h3>입금 기록</h3>
-          <ReceiptList rows={[...item.receipts].sort((a,b)=>b.date.localeCompare(a.date)).map(row=>({item,row}))}
+          <ReceiptList accounts={accounts} rows={[...item.receipts].sort((a,b)=>b.date.localeCompare(a.date)).map(row=>({item,row}))}
             onEdit={editReceipt} onDelete={removeReceipt}/>
         </section>}
       </section>,
     )}{!matching.some(item=>item.kind===(section===0 ? "split" : "advance")) && <p className="empty">조회 조건에 맞는 내역이 없습니다.</p>}</div>}
     {section===2 && <section className="panel"><h2>입금 이력</h2>
-      <ReceiptList rows={history} showCase onEdit={editReceipt} onDelete={removeReceipt}/>
+      <ReceiptList accounts={accounts} rows={history} showCase onEdit={editReceipt} onDelete={removeReceipt}/>
     </section>}
     {section===3 && <>
       <label>통계 조회 월<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>

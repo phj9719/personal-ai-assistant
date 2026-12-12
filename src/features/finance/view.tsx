@@ -15,7 +15,7 @@ import { monthlyDeletionBlock, monthlyDeletionTargets, monthlyKey, type MonthlyD
 import { accountUsage, changeAccount } from "./account-management";
 import { AccountForm, MonthlyForm, RuleForm, TransferForm } from "./forms";
 import {
-  accountLabel, accountSuggestions, createMonth, estimateTotals, expected, financeStatistics, invoice, links,
+  accountKinds, accountLabel, createMonth, estimateTotals, expected, financeStatistics, invoice, links,
   methods, modes, outstanding, purposes, type Account, type FinanceState, type Monthly, type Payment, type Rule, type Transfer,
 } from "./model";
 
@@ -110,7 +110,7 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
   const [removing,setRemoving] = useState<Removal|null>(null);
   const [removingMonthly,setRemovingMonthly] = useState<MonthlyDeletion|null>(null);
   const removedAccount = removing?.kind==="account" ? state.accounts.find(row=>row.id===removing.id) : undefined;
-  const usage = removedAccount ? accountUsage(state,subscriptions,removedAccount.id,records.finance) : undefined;
+  const usage = removedAccount ? accountUsage(state,subscriptions,removedAccount.id,records.finance,settlements) : undefined;
   const [status,setStatus] = useState("");
   const rows = state.monthly.filter(row=>row.month===month);
   const bulkTarget:MonthlyDeletion = {mode:"unpaid",month};
@@ -159,7 +159,7 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
         <p className="muted">이 탭에는 원본 거래금액이 표시됩니다. 본인 소비와 실제 자금 유출은 월별 통계에서 확인할 수 있습니다.</p>
       </> : tab===5 ? <><div className="finance-heading"><label>반복 대납 조회 월<input type="month" value={month} onChange={event=>{setMonth(event.target.value);setFocused(null);}}/></label></div>
         {available.includes(1) && reimbursements}<SettlementsView cases={settlements} save={saveSettlements} ledger={records.finance}
-        accounts={accountSuggestions(state.accounts)} today={today}/></> : tab===6 ? <SubscriptionsView data={subscriptions} save={saveSubscriptions} finance={state}
+        accounts={state.accounts} today={today}/></> : tab===6 ? <SubscriptionsView data={subscriptions} save={saveSubscriptions} finance={state}
           ledger={records.finance} settlements={settlements} baseball={baseball} today={today}/> : tab===7 ?
           <OpeningView state={state} ledger={records.finance} settlements={settlements} baseball={baseball} subscriptions={subscriptions}
             utilities={utilities} today={today} save={save} onSettlements={available.includes(5) ? ()=>setTab(5) : undefined}/> : <>
@@ -221,11 +221,11 @@ export function FinanceView({state,save,records,updateRecords,utilities,today,se
           </ul> : <p className="empty">이 달의 저축·투자 이체가 없습니다.</p>}
         </section>}
         {tab===3 && <section className="panel">
-          <div className="finance-heading"><h2>은행 계좌와 카드</h2><Button onClick={()=>setEditing({kind:"account"})}>결제수단 등록</Button></div>
+          <div className="finance-heading"><h2>은행 계좌, 카드 및 현금</h2><Button onClick={()=>setEditing({kind:"account"})}>결제수단 등록</Button></div>
           <ul className="rows finance-rows">{state.accounts.filter(account=>!account.archived).map(account=>{
             const label = accountLabel(account);
             return <li key={account.id}>
-              <div><strong>{label}</strong><p>{account.kind==="card" ? "카드" : "은행 계좌"}</p></div>
+              <div><strong>{label}</strong><p>{accountKinds[account.kind]}</p></div>
               <div className="row-actions"><Button variant="outline" aria-label={label+" 수정"} onClick={()=>setEditing({kind:"account",account})}>수정</Button>
                 <Button variant="ghost" aria-label={label+" 삭제"} onClick={()=>setRemoving({kind:"account",id:account.id})}>삭제</Button></div>
             </li>;

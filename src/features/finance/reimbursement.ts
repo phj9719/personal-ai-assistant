@@ -14,7 +14,7 @@ export const reimbursementRule=z.strictObject({
 });
 export const reimbursementReceipt=z.strictObject({
   id,date,amount:money,method:z.enum(["cash","deposit","other"]),accountId:id.nullable(),entryId:id.nullable(),note:z.string().max(1000),
-}).refine(row=>row.method==="deposit" || row.accountId===null);
+}).refine(row=>row.method==="deposit" || row.method==="cash" || row.accountId===null);
 export const reimbursementAdjustment=z.strictObject({
   id,date,amount:money,kind:z.enum(Object.keys(adjustmentKinds) as [keyof typeof adjustmentKinds,...(keyof typeof adjustmentKinds)[]]),note:z.string().max(1000),
 });

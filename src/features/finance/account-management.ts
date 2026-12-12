@@ -1,10 +1,11 @@
+import type {Settlements} from "../settlements/model.ts";
 import type {Entry} from "../modules.ts";
 import type {Subscriptions} from "../subscriptions/model.ts";
 import {monthlyKey} from "./monthly-deletion.ts";
 import type {Account,FinanceState,Method,Payment} from "./model.ts";
 
 export function paymentMatches(account:Account,method:Method) {
-  return (account.kind==="card")===(method==="card");
+  return account.kind===(method==="card" || method==="cash" ? method : "bank");
 }
 
 function livePayments(finance:FinanceState) {
@@ -46,9 +47,10 @@ function references(finance:FinanceState,subscriptions:Subscriptions) {
   ];
 }
 
-export function accountUsage(finance:FinanceState,subscriptions:Subscriptions,id:string,ledger:Entry[]=[]) {
+export function accountUsage(finance:FinanceState,subscriptions:Subscriptions,id:string,ledger:Entry[]=[],settlements:Settlements=[]) {
   const linked = references(finance,subscriptions).filter(row=>row.id===id);
-  return {live:linked.filter(row=>row.live).map(row=>row.label),history:linked.filter(row=>!row.live).length+ledger.filter(row=>row.ledger?.accountId===id).length};
+  return {live:linked.filter(row=>row.live).map(row=>row.label),history:linked.filter(row=>!row.live).length+ledger.filter(row=>row.ledger?.accountId===id || row.ledger?.cashTransferAccountId===id).length+
+    settlements.flatMap(row=>[...row.payments,...row.receipts]).filter(row=>row.accountId===id).length};
 }
 
 export function accountLifecycleError(before:FinanceState,next:FinanceState,oldSubscriptions:Subscriptions,subscriptions:Subscriptions) {
