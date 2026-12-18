@@ -8,7 +8,7 @@ export const results = {scheduled:"경기 예정",final:"결과 확정",cold:"�
 export const visits = {pending:"미확정",yes:"관람 완료",no:"미관람",cancelled:"관람 취소"} as const;
 export const booking = {planned:"예매 예정",unbooked:"미예매",booked:"예매 완료",failed:"예매 실패",cancelled:"예매 취소",unneeded:"예매 불필요"} as const;
 export type Game = {
-  id:string;season:string;date:string;time:string;away:string;home:string;ballpark:string;location:string;
+  id:string;scheduleKey?:string;season:string;date:string;time:string;away:string;home:string;ballpark:string;location:string;
   type:keyof typeof types;slot:number;planned:boolean;visit:keyof typeof visits;companions:string;note:string;
   result:keyof typeof results;awayScore:number|null;homeScore:number|null;cost:number|null;seat:string;
 };
@@ -123,7 +123,7 @@ export function baseballLinks(data:Baseball,ledger:Entry[],settlements:Settlemen
 }
 
 export type BaseballEvent = {id:string;gameId:string;title:string;start:string;allDay:boolean;color:string;kind:"game"|"early"|"general"};
-const colours={game:"#5267c4",booked:"#277957",unbooked:"#976000",early:"#7d4694",general:"#256480",cancelled:"#8c3e4c",visited:"#356d40"};
+const colours={game:"#5267c4",away:"#a52b42",booked:"#277957",unbooked:"#976000",early:"#7d4694",general:"#256480",cancelled:"#8c3e4c",visited:"#356d40"};
 export function calendarEvents(data:Baseball,onlyRelevant=false):BaseballEvent[] {
   const tickets=groupTickets(data.tickets);
   return data.games.flatMap(game=>{
@@ -134,9 +134,13 @@ export function calendarEvents(data:Baseball,onlyRelevant=false):BaseballEvent[]
       game.visit==="yes" ? "직관 완료" : booked ? "예매 완료" : missed ? "미예매" : game.planned ? "직관 예정" : "경기";
     const colour=cancelled(game) || game.visit==="cancelled" ? colours.cancelled : game.visit==="yes" ? colours.visited :
       booked ? colours.booked : missed ? colours.unbooked : colours.game;
+    const team=game.scheduleKey?.startsWith("lotte-2027-") ? defaultTeam : data.team;
+    const side=homeSide(game,team);
+    const title=onlyRelevant || side==="중립" ? gameName(game) :
+      [side,opponent(game,team),game.ballpark || game.location || "장소 미정"].join(" · ");
     const events:BaseballEvent[]=[];
     if (!onlyRelevant || game.planned || game.visit==="yes" || game.visit==="cancelled" || rows.length) {
-      events.push({id:"baseball-game:"+game.id,gameId:game.id,title:state+" · "+gameName(game),start:game.date+(game.time ? "T"+game.time : ""),allDay:!game.time,color:colour,kind:"game"});
+      events.push({id:"baseball-game:"+game.id,gameId:game.id,title:state+" · "+title,start:game.date+(game.time ? "T"+game.time : ""),allDay:!game.time,color:onlyRelevant || side==="중립" ? colour : side==="원정" ? colours.away : colours.game,kind:"game"});
     }
     for (const ticket of rows) for (const kind of ["early","general"] as const) {
       const start=ticket[kind];

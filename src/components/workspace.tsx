@@ -12,7 +12,7 @@ import { Chat } from "./chat";
 import { accountSuggestions, financeStatistics, initialFinance } from "@/features/finance/model";
 import {linkedError,receivableStats} from "@/features/settlements/model";
 import {BaseballView,TeamSetting} from "@/features/baseball/view";
-import {BaseballHighlights} from "@/features/baseball/panels";
+import {BaseballHighlights,LotteCountdown} from "@/features/baseball/panels";
 import {baseballLinks,baseballStats,calendarEvents,initialBaseball} from "@/features/baseball/model";
 import {LifeView,lifeColor} from "@/features/life/view";
 import {initialLife} from "@/features/life/model";
@@ -88,7 +88,7 @@ export function Workspace({ screen, today, logout, demo, initialGame, initialNow
               today={today} consumption={consumption!} housingCost={comparison(utilities.bills,today.slice(0,7),false)}/>
             {noticeEvents.length>0 && <section className="panel"><h2>구독 알림</h2><ul className="rows">{noticeEvents.map(row=><li key={row.id}>
               <Link href="/finance?tab=subscriptions">{row.title}</Link><span>{row.date}</span></li>)}</ul></section>}
-            {allowed("baseball") && <section><h2>야구 일정</h2><BaseballHighlights data={baseball} now={initialNow}/></section>}
+            {allowed("baseball") && <section><h2>야구 일정</h2><LotteCountdown data={baseball} initialNow={initialNow}/><BaseballHighlights data={baseball} now={initialNow}/></section>}
           </> :
           screen === "utilities" ? <UtilitiesView state={utilities} save={saveUtilities} today={today} legacy={records.utilities}/> :
           screen === "life" ? <LifeView key={initialLifeDay} initialDay={initialLifeDay} data={life} save={saveLife} records={records} baseball={baseball} today={today} theme={theme} showHolidays={calendar.showHolidays}/> :

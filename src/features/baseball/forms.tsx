@@ -49,7 +49,7 @@ export function GameForm({initial,team,existing,record,onSave,onClose}:{
         cost:number(data,"cost"),seat:get(data,"seat")};
       const issue=validateGame(game);
       if (issue) {setError(issue);return;}
-      setError(await onSave(consecutive(game,Number(get(data,"series") || 1),uuid)));
+      setError(await onSave(consecutive(game,initial.scheduleKey ? 1 : Number(get(data,"series") || 1),uuid)));
     }}>
       <div className="settlement-inline">
         <label>경기 날짜<input name="date" type="date" required defaultValue={initial.date}/></label>
@@ -61,7 +61,7 @@ export function GameForm({initial,team,existing,record,onSave,onClose}:{
         <Text name="ballpark" label="야구장" value={initial.ballpark}/>
         <label>경기 구분<select name="type" defaultValue={initial.type}>{options(types)}</select></label>
         <label>더블헤더<select name="slot" defaultValue={initial.slot}><option value="0">일반</option><option value="1">1차전</option><option value="2">2차전</option></select></label>
-        {!existing && !record && <label>연속 일정 등록<select name="series"><option value="1">1경기</option><option value="2">2연전</option><option value="3">3연전</option></select></label>}
+        {!existing && !initial.scheduleKey && !record && <label>연속 일정 등록<select name="series"><option value="1">1경기</option><option value="2">2연전</option><option value="3">3연전</option></select></label>}
         <label>경기 상태<select value={result} onChange={event=>setResult(event.target.value as Game["result"])}>{options(results)}</select></label>
         <label>관람 여부<select name="visit" defaultValue={initial.visit}>{options(visits)}</select></label>
         {hasScore && <><NumberField name="awayScore" label="원정 점수" value={initial.awayScore} max={999} required/>

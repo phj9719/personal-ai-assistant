@@ -19,6 +19,8 @@
 11. [월별 고정지출 선택 생성과 삭제](11-monthly-expense-selection.md)
 12. [가계부 통계 상세와 월간 지출 달력](12-ledger-statistics-detail-calendar.md)
 
+14. [2027 롯데 자이언츠 정규시즌 일정](14-lotte-2027-schedule.md)
+
 ## 날짜별 타임라인
 
 | 개발일 (KST) | 개발 과정 | 관련 커밋 |
@@ -46,6 +48,7 @@
 | 2026-12-12 | 운영 배포 확인을 Y/N으로 간소화 | [배포 확인 기록](10-deploy-automation.md#운영-배포-확인-입력-개선) |
 | 2026-12-12 | 월별 고정지출 선택 생성과 미납 내역 선택 삭제 | [월별 고정지출 기록](11-monthly-expense-selection.md) |
 | 2026-12-12 | 통계 상세 조회, 미분류 일괄 변경 및 월간 지출 달력 | [통계·달력 기록](12-ledger-statistics-detail-calendar.md) |
+| 2026-12-18 | 2027 롯데 자이언츠 일정 등록, D-Day, 시즌 통계 | [롯데 일정 기록](14-lotte-2027-schedule.md) |
 
 ## 다음 기록에 사용할 항목
 

@@ -5,12 +5,14 @@ import {useEffect,useRef,useState,type ComponentRef} from "react";
 import { KoreanCalendar } from "../calendar/korean-calendar";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
+import interactionPlugin from "@fullcalendar/react/interaction";
 import listPlugin from "@fullcalendar/react/list";
 import koLocale from "@fullcalendar/react/locales/ko";
 import classicTheme from "@fullcalendar/react/themes/classic";
 import {Button} from "@/components/ui/button";
 import type {Settlements} from "../settlements/model";
 import {calendarEvents,baseballStats,gameName,homeSide,opponent,remindersDue,seoulNow,upcoming,type Baseball,type BaseballEvent,type Game} from "./model";
+import {lotteBreak,lotteCountdown} from "./lotte-2027";
 import {money,uuid} from "./forms";
 import {exportGames,importGames,type Preview} from "./import";
 
@@ -23,7 +25,7 @@ export function useSeoulNow(initial:string) {
   return now;
 }
 
-export function BaseballCalendar({data,theme,today,onOpen,showHolidays}:{data:Baseball;theme:"light"|"dark";showHolidays:boolean;today:string;onOpen:(id:string)=>void}) {
+export function BaseballCalendar({data,theme,today,onOpen,onDate,showHolidays,showLotteBreak}:{data:Baseball;theme:"light"|"dark";showHolidays:boolean;today:string;onOpen:(id:string)=>void;onDate:(date:string)=>void;showLotteBreak:boolean}) {
   const [view,setView] = useState("dayGridMonth");
   const calendar = useRef<ComponentRef<typeof KoreanCalendar>>(null);
   return <section className="panel schedule-calendar">
@@ -33,12 +35,30 @@ export function BaseballCalendar({data,theme,today,onOpen,showHolidays}:{data:Ba
         calendar.current?.getApi().changeView(event.target.value);
       }}><option value="dayGridMonth">월간</option><option value="timeGridWeek">주간</option><option value="listWeek">목록</option></select></label>
     </div>
-    <p className="muted">서울 시간 · 경기와 선예매·일반 예매를 색상과 상태로 구분합니다.</p>
-    <KoreanCalendar ref={calendar} showHolidays={showHolidays} plugins={[dayGridPlugin,timeGridPlugin,listPlugin,classicTheme]} initialView="dayGridMonth"
+    <p className="muted">서울 시간 · 홈 파란색 · 원정 빨간색 · 올스타 휴식기 회색</p>
+    <KoreanCalendar ref={calendar} showHolidays={showHolidays} plugins={[dayGridPlugin,timeGridPlugin,listPlugin,interactionPlugin,classicTheme]} initialView="dayGridMonth"
       initialDate={today} locale={koLocale} colorScheme={theme} height="auto" dayMaxEvents={2}
       headerToolbar={{start:"title",center:"",end:"today prev,next"}} toolbarClass="calendar-toolbar"
-      events={calendarEvents(data).map(event=>({...event,backgroundColor:event.color,borderColor:event.color,textColor:"#fff"}))}
-      eventClick={event=>onOpen(String(event.event.extendedProps.gameId))}/>
+      events={[
+        ...calendarEvents(data).map(event=>({...event,backgroundColor:event.color,borderColor:event.color,textColor:"#fff"})),
+        ...(showLotteBreak ? [{id:"lotte-all-star-2027",title:"올스타 휴식기",...lotteBreak,allDay:true,
+          display:"background" as const,backgroundColor:"#8994a4",interactive:false}] : []),
+      ]}
+      dateClick={event=>onDate(event.dateStr.slice(0,10))}
+      eventClick={event=>{if (event.event.extendedProps.gameId) onOpen(String(event.event.extendedProps.gameId));}}/>
+  </section>;
+}
+
+export function LotteCountdown({data,initialNow,onOpen}:{data:Baseball;initialNow:string;onOpen?:(id:string)=>void}) {
+  const now=useSeoulNow(initialNow);
+  const next=lotteCountdown(data,now.slice(0,10));
+  if (!next) return null;
+  const {game}=next;
+  return <section className="panel" aria-label="롯데 자이언츠 경기 D-Day">
+    <h2>{next.opening ? "2027 롯데 개막전" : "롯데 다음 경기"} · {next.label}</h2>
+    <p>{game.date} · {game.time || "시간 미정"} · {gameName(game)} · {homeSide(game,"롯데 자이언츠")} · {game.location} {game.ballpark}</p>
+    {next.stored && (onOpen ? <Button variant="outline" onClick={()=>onOpen(game.id)}>경기 상세</Button> :
+      <Link href={"/baseball?game="+encodeURIComponent(game.id)}>경기 상세</Link>)}
   </section>;
 }
 

@@ -6,9 +6,11 @@ import type {Save} from "@/components/workspace-data";
 import type {Entry} from "../modules";
 import type {Settlements} from "../settlements/model";
 import {BaseballDialog,GameForm,money,newTicket,TicketForm,uuid} from "./forms";
-import {BaseballCalendar,BaseballHighlights,BaseballImport,BaseballStatistics,useSeoulNow} from "./panels";
-import {actualCost,asRecord,baseballLinks,booking,gameKey,gameName,groupTickets,homeSide,newGame,outcome,results,teamName,ticketCost,ticketOwn,types,visits,
+import {BaseballCalendar,BaseballHighlights,BaseballImport,BaseballStatistics,LotteCountdown,useSeoulNow} from "./panels";
+import {actualCost,asRecord,baseballLinks,booking,defaultTeam,gameKey,gameName,groupTickets,homeSide,newGame,outcome,results,teamName,ticketCost,ticketOwn,types,visits,
   type Baseball,type Game,type Ticket} from "./model";
+
+import {lotte2027,lotteScheduleIssue,lotteSeasonStats,mergeLotteSchedule,pendingLotte2027} from "./lotte-2027";
 
 const tabs=["야구 대시보드","직관 일정","예매 관리","직관 기록","직관 통계","데이터 가져오기·내보내기"];
 
@@ -44,6 +46,11 @@ export function BaseballView({data,save,ledger,settlements,accounts,initialNow,t
   const today=now.slice(0,10);
   const [tab,setTab] = useState(0);
   const [selected,select] = useState(initialSelected);
+  const [side,setSide]=useState("");
+  const [weekend,setWeekend]=useState(false);
+  const [selectedDate,setSelectedDate]=useState<string>();
+  const [scheduleMessage,setScheduleMessage]=useState("");
+  const [registering,setRegistering]=useState(false);
   const [year,setYear] = useState("");
   const [club,setClub] = useState("");
   const [bookingStatus,setBooking] = useState("");
@@ -55,6 +62,13 @@ export function BaseballView({data,save,ledger,settlements,accounts,initialNow,t
   const seasons=[...new Set(games.map(game=>game.season))].sort().reverse();
   const clubs=[...new Set(games.flatMap(game=>[game.away,game.home]))].sort((a,b)=>a.localeCompare(b,"ko"));
   const filtered=games.filter(game=>(!year || game.season===year) && (!club || [game.away,game.home].includes(club)));
+  const calendarGames=filtered.filter(game=>(!side || homeSide(game,game.scheduleKey?.startsWith("lotte-2027-") ? defaultTeam : data.team)===side) &&
+    (!weekend || [0,6].includes(new Date(game.date+"T00:00:00Z").getUTCDay())));
+  const seasonStats=lotteSeasonStats(data.games);
+  const seasonBreakdowns:[string,[string,number][]][]=[["월별",seasonStats.months],["상대팀별",seasonStats.opponents],["원정 지역별",seasonStats.regions]];
+  const keys=new Set(data.games.map(game=>game.scheduleKey));
+  const pending=pendingLotte2027.filter(game=>!keys.has(game.scheduleKey));
+  const registered=lotte2027.filter(game=>keys.has(game.scheduleKey)).length;
   const byGame=groupTickets(data.tickets);
   const filteredIds=new Set(filtered.map(game=>game.id));
   const scope={...data,games:filtered,tickets:data.tickets.filter(ticket=>filteredIds.has(ticket.gameId))};
@@ -88,7 +102,7 @@ export function BaseballView({data,save,ledger,settlements,accounts,initialNow,t
     apply:()=>save({...data,tickets:data.tickets.filter(ticket=>ticket.id!==row.id)}),
   });
   const gameCards=(items:Game[])=>items.length ? <ul className="rows finance-rows">{items.map(game=><li key={game.id}>
-    <div><strong>{gameName(game)}</strong><p>{game.date} {game.time} · {homeSide(game,data.team)} · {types[game.type]} · {game.ballpark || game.location || "장소 미정"}</p>
+    <div><strong>{gameName(game)}</strong><p>{game.date} {game.time || "시간 미정"} · {homeSide(game,data.team)} · {types[game.type]} · {game.ballpark || game.location || "장소 미정"}</p>
       <p>{results[game.result]} · {visits[game.visit]}{game.planned ? " · 직관 예정" : ""}{outcome(game,data.team) ? " · "+outcome(game,data.team) : ""}</p></div>
     <Button variant="outline" onClick={()=>select(game.id)}>경기 상세</Button>
   </li>)}</ul> : <p className="empty">표시할 경기가 없습니다.</p>;
@@ -99,6 +113,7 @@ export function BaseballView({data,save,ledger,settlements,accounts,initialNow,t
         {tab===3 ? "직관 기록 등록" : "경기 일정 등록"}
       </Button>}
     </div>
+    <LotteCountdown data={data} initialNow={initialNow} onOpen={select}/>
     <nav className="finance-tabs" aria-label="야구 메뉴">{tabs.map((title,index)=><button type="button" key={title} aria-pressed={index===tab} onClick={()=>setTab(index)}>{title}</button>)}</nav>
     {tab>0 && tab<5 && <section className="panel utility-filters" aria-label="야구 조회 조건">
       <label>시즌<select aria-label="시즌 필터" value={year} onChange={event=>setYear(event.target.value)}><option value="">전체 시즌</option>{seasons.map(row=><option key={row}>{row}</option>)}</select></label>
@@ -112,8 +127,45 @@ export function BaseballView({data,save,ledger,settlements,accounts,initialNow,t
       </>}
     </section>}
     {tab===0 && <BaseballHighlights data={data} now={now} onOpen={select}/>}
-    {tab===1 && <><BaseballCalendar key={year} data={scope} theme={theme} showHolidays={showHolidays} today={year && year!==today.slice(0,4) ? filtered[0]?.date ?? today : today} onOpen={select}/>
-      <section className="panel"><h2>경기 일정</h2>{gameCards(filtered)}</section></>}
+    {tab===1 && <>
+      <section className="panel">
+        <h2>2027 롯데 정규시즌 일정</h2>
+        <p>이미지 편성 135경기 · 홈 69경기 · 원정 66경기 · 등록 {registered}경기</p>
+        <Button disabled={registering || registered===lotte2027.length} onClick={async ()=>{
+          const issue=lotteScheduleIssue();
+          if (issue) {setScheduleMessage(issue);return;}
+          const next=mergeLotteSchedule(data.games);
+          setRegistering(true);
+          try {
+            setScheduleMessage(await save({...data,games:next.games}) ? next.added+"경기를 추가했습니다." : "일정을 저장하지 못했습니다.");
+            setYear("2027");
+          } finally {setRegistering(false);}
+        }}>이미지 일정 등록</Button>
+        {scheduleMessage && <p role="status">{scheduleMessage}</p>}
+        <h3>미편성 경기 {pending.length}건</h3>
+        <ul className="rows finance-rows">{pending.map(game=><li key={game.id}>
+          <span>{homeSide(game,"롯데 자이언츠")} · {gameName(game)} · {game.location} {game.ballpark}</span>
+          <Button variant="outline" onClick={()=>editGame({game,record:false})}>날짜 확정 후 등록</Button>
+        </li>)}</ul>
+      </section>
+      <section className="panel utility-filters" aria-label="경기 일정 필터">
+        <label>홈·원정<select value={side} onChange={event=>setSide(event.target.value)}>
+          <option value="">전체</option><option>홈</option><option>원정</option></select></label>
+        <label><input type="checkbox" checked={weekend} onChange={event=>setWeekend(event.target.checked)}/>주말 경기만</label>
+      </section>
+      <BaseballCalendar key={year} data={{...scope,games:calendarGames}} theme={theme} showHolidays={showHolidays}
+        showLotteBreak={(!year || year==="2027")} today={year && year!==today.slice(0,4) ? filtered[0]?.date ?? today : today} onOpen={select}
+        onDate={date=>{
+          const matches=calendarGames.filter(game=>game.date===date);
+          if (matches.length===1) select(matches[0].id);
+          else setSelectedDate(date);
+        }}/>
+      <section className="panel"><h2>경기 일정</h2>{gameCards(calendarGames)}</section>
+    </>}
+    {selectedDate && !detail && <BaseballDialog title={selectedDate+" 경기"} onClose={()=>setSelectedDate(undefined)}>
+      {gameCards(calendarGames.filter(game=>game.date===selectedDate))}
+      <Button variant="outline" onClick={()=>setSelectedDate(undefined)}>닫기</Button>
+    </BaseballDialog>}
     {tab===2 && <>
       <BaseballHighlights data={scope} now={now} onOpen={select}/>
       <section className="panel"><h2>예매 관리</h2>
@@ -128,10 +180,18 @@ export function BaseballView({data,save,ledger,settlements,accounts,initialNow,t
       </section>
     </>}
     {tab===3 && <section className="panel"><h2>직관 기록</h2>{gameCards(filtered.filter(game=>game.visit!=="pending").reverse())}</section>}
-    {tab===4 && <BaseballStatistics data={scope} settlements={settlements}/>}
+    {tab===4 && <>
+      <section className="panel"><h2>2027 롯데 시즌 편성 통계</h2>
+        <p>등록 {seasonStats.total}경기 · 홈 {seasonStats.home}경기 · 원정 {seasonStats.away}경기</p>
+        <div className="baseball-panels">{seasonBreakdowns.map(([label,rows])=>
+          <section key={label}><h3>{label}</h3><ul className="rows">{rows.map(([name,count])=>
+            <li key={name}><span>{name}</span><strong>{count}경기</strong></li>)}</ul></section>)}</div>
+      </section>
+      <BaseballStatistics data={scope} settlements={settlements}/>
+    </>}
     {tab===5 && <BaseballImport data={data} onSave={saveGames}/>}
     {detail && !gameEditor && !ticketEditor && !removal && <BaseballDialog title={gameName(detail)} onClose={()=>select(undefined)}>
-      <p>{detail.date} {detail.time} · {detail.ballpark || detail.location || "장소 미정"} · {homeSide(detail,data.team)}</p>
+      <p>{detail.date} {detail.time || "시간 미정"} · {detail.ballpark || detail.location || "장소 미정"} · {homeSide(detail,data.team)}</p>
       <p>{types[detail.type]} · {results[detail.result]} · {visits[detail.visit]}{detail.planned ? " · 직관 예정" : ""}</p>
       <p>스코어 {detail.awayScore===null ? "미확정" : detail.awayScore+" : "+detail.homeScore} · {outcome(detail,data.team) ?? "승패 미집계"}</p>
       <p>티켓 비용 {money(actualCost(detail,byGame.get(detail.id) ?? [],settlements))} · 좌석 {detail.seat || "미지정"}</p>
